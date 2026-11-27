@@ -1,0 +1,577 @@
+export type Locale = 'en' | 'vi';
+
+export type ModuleId = 'sprint' | 'billing' | 'webhooks' | 'audit' | 'architecture';
+
+export interface Translations {
+  appTagline: string;
+  organization: string;
+  rbacRole: string;
+  roleModeActive: string;
+  readOnlyLocked: string;
+  collapseSidebar: string;
+  expandSidebar: string;
+  commandSearchPlaceholder: string;
+  commandKHint: string;
+  lightMode: string;
+  darkMode: string;
+  nav: Record<ModuleId, { title: string; subtitle: string }>;
+  roles: {
+    Owner: string;
+    Admin: string;
+    Member: string;
+    Viewer: string;
+  };
+  sprint: {
+    title: string;
+    subtitle: string;
+    newIssue: string;
+    createIssueTitle: string;
+    issueTitleLabel: string;
+    assigneeLabel: string;
+    priorityLabel: string;
+    pointsLabel: string;
+    durationLabel: string;
+    dependenciesLabel: string;
+    cancel: string;
+    create: string;
+    kanbanTab: string;
+    ganttTab: string;
+    burnupTab: string;
+    projectDuration: string;
+    criticalTasks: string;
+    avgSlack: string;
+    velocity: string;
+    days: string;
+    pts: string;
+    ptsPerDay: string;
+    criticalPathBanner: string;
+    wipLimit: string;
+    moveBack: string;
+    moveNext: string;
+    criticalBadge: string;
+    floatDays: string;
+    esEf: string;
+    lsLf: string;
+    burnupTitle: string;
+    idealLine: string;
+    actualLine: string;
+    totalScope: string;
+    projectedFinish: string;
+    columns: {
+      backlog: string;
+      in_progress: string;
+      in_review: string;
+      done: string;
+    };
+  };
+  billing: {
+    title: string;
+    subtitle: string;
+    planTier: string;
+    seatProration: string;
+    currentSeats: string;
+    targetSeats: string;
+    daysRemaining: string;
+    usageMetering: string;
+    apiCallsMtd: string;
+    couponCode: string;
+    applyCoupon: string;
+    clearCoupon: string;
+    taxJurisdiction: string;
+    printInvoice: string;
+    exportCsv: string;
+    invoicePreview: string;
+    subtotal: string;
+    discount: string;
+    tax: string;
+    totalDue: string;
+    effectivePer1k: string;
+    prorationNet: string;
+    tierBreakdown: string;
+    billTo: string;
+    invoiceMeta: string;
+    lineDescription: string;
+    qty: string;
+    unitPrice: string;
+    amount: string;
+    paidStatus: string;
+    draftStatus: string;
+  };
+  webhooks: {
+    title: string;
+    subtitle: string;
+    apiKeysHeading: string;
+    createKey: string;
+    keyNamePlaceholder: string;
+    environment: string;
+    scopes: string;
+    rotate: string;
+    revoke: string;
+    oneTimeSecretTitle: string;
+    oneTimeSecretHint: string;
+    copySecret: string;
+    copied: string;
+    dismiss: string;
+    debuggerHeading: string;
+    simulateHeading: string;
+    eventType: string;
+    scenario: string;
+    dispatchEvent: string;
+    replayAs200: string;
+    replayAs500: string;
+    replayAs429: string;
+    signatureInspector: string;
+    verifySignature: string;
+    retryScheduleHeading: string;
+    attempt: string;
+    expCap: string;
+    jitteredDelay: string;
+    cumulative: string;
+    scheduledUtc: string;
+    noRetriesNeeded: string;
+  };
+  audit: {
+    title: string;
+    subtitle: string;
+    rbacMatrixHeading: string;
+    ledgerHeading: string;
+    chainVerified: string;
+    chainCompromised: string;
+    simulateTamper: string;
+    restoreChain: string;
+    exportCsv: string;
+    exportJson: string;
+    filterAllOrgs: string;
+    filterCurrentOrg: string;
+    filterAllOutcomes: string;
+    filterAllowed: string;
+    filterDenied: string;
+    searchPlaceholder: string;
+    capability: string;
+    domain: string;
+    seq: string;
+    timestamp: string;
+    actorRole: string;
+    actionTarget: string;
+    outcome: string;
+    hashChain: string;
+  };
+  arch: {
+    title: string;
+    subtitle: string;
+    rlsTab: string;
+    redisTab: string;
+    dotnetTab: string;
+    rlsSimulatorTitle: string;
+    rlsSimulatorDesc: string;
+    executeQuery: string;
+    lockSimulatorTitle: string;
+    acquireLock: string;
+    duplicateRequest: string;
+    releaseLock: string;
+    benchmarkTitle: string;
+  };
+  palette: {
+    placeholder: string;
+    empty: string;
+    sections: {
+      modules: string;
+      organizations: string;
+      roles: string;
+      actions: string;
+    };
+    actions: {
+      toggleTheme: string;
+      toggleLang: string;
+      printInvoice: string;
+      exportAudit: string;
+    };
+  };
+}
+
+export const TRANSLATIONS: Record<Locale, Translations> = {
+  en: {
+    appTagline: 'Multi-Tenant SaaS Control Plane',
+    organization: 'Organization',
+    rbacRole: 'Active RBAC Role',
+    roleModeActive: 'RBAC Live Enforcement',
+    readOnlyLocked: 'Read-only Viewer mode — mutations locked & logged',
+    collapseSidebar: 'Collapse sidebar',
+    expandSidebar: 'Expand sidebar',
+    commandSearchPlaceholder: 'Jump to module, org, role, or action...',
+    commandKHint: '⌘K',
+    lightMode: 'Daylight',
+    darkMode: 'Slate Dark',
+    nav: {
+      sprint: { title: 'Sprint Board & Gantt', subtitle: 'Kanban WIP & Critical Path Method (CPM)' },
+      billing: { title: 'Usage & Stripe Billing', subtitle: 'Tiered metering, mid-cycle proration & A4 invoice' },
+      webhooks: { title: 'API Keys & Webhooks', subtitle: 'HMAC-SHA256 signing, backoff jitter & replay' },
+      audit: { title: 'RBAC & Audit Log', subtitle: 'Role matrix & SHA-256 hash-chained ledger' },
+      architecture: { title: '.NET / SQL Architecture', subtitle: 'PostgreSQL RLS, Redis locks & Dapper API' },
+    },
+    roles: {
+      Owner: 'Full tenant control',
+      Admin: 'Billing, keys & delivery',
+      Member: 'Issues & webhook replay',
+      Viewer: 'Strict read-only audit',
+    },
+    sprint: {
+      title: 'Sprint Delivery & Critical Path Gantt',
+      subtitle: 'Enforced Kanban WIP limits with real-time CPM Early/Late schedules, float slack, and sprint burnup.',
+      newIssue: 'New Issue',
+      createIssueTitle: 'Create Engineering Issue',
+      issueTitleLabel: 'Issue Title',
+      assigneeLabel: 'Assignee',
+      priorityLabel: 'Priority',
+      pointsLabel: 'Story Points',
+      durationLabel: 'Duration (Days)',
+      dependenciesLabel: 'Upstream Dependencies',
+      cancel: 'Cancel',
+      create: 'Create Issue',
+      kanbanTab: 'Kanban Board',
+      ganttTab: 'CPM Gantt Chart',
+      burnupTab: 'Burnup & Velocity',
+      projectDuration: 'Critical Path Duration',
+      criticalTasks: 'Critical Tasks',
+      avgSlack: 'Avg Total Float',
+      velocity: 'Sprint Velocity',
+      days: 'days',
+      pts: 'pts',
+      ptsPerDay: 'pts/day',
+      criticalPathBanner: 'Critical Path Sequence (Zero Float)',
+      wipLimit: 'WIP',
+      moveBack: 'Prev',
+      moveNext: 'Advance',
+      criticalBadge: 'CRITICAL',
+      floatDays: 'Float',
+      esEf: 'ES / EF',
+      lsLf: 'LS / LF',
+      burnupTitle: '14-Day Sprint Burnup & Completion Forecast',
+      idealLine: 'Ideal Trajectory',
+      actualLine: 'Actual Completed',
+      totalScope: 'Committed Scope',
+      projectedFinish: 'Projected Finish',
+      columns: {
+        backlog: 'Backlog',
+        in_progress: 'In Progress',
+        in_review: 'In Review',
+        done: 'Done',
+      },
+    },
+    billing: {
+      title: 'Hybrid Seat + Usage Metering & Stripe Proration',
+      subtitle: 'Exact integer-cent graduated API tiers, daily mid-cycle seat proration, tax/VAT, and printable A4 invoice.',
+      planTier: 'Subscription Plan',
+      seatProration: 'Mid-Cycle Seat Proration',
+      currentSeats: 'Current Billed Seats',
+      targetSeats: 'Updated Seats (Mid-Cycle)',
+      daysRemaining: 'Days Remaining in 30d Cycle',
+      usageMetering: 'Graduated API Usage Metering',
+      apiCallsMtd: 'Metered API Calls (MTD)',
+      couponCode: 'Promo Coupon',
+      applyCoupon: 'Apply',
+      clearCoupon: 'Clear',
+      taxJurisdiction: 'Tax / VAT Rate',
+      printInvoice: 'Print A4 Invoice',
+      exportCsv: 'Export CSV Ledger',
+      invoicePreview: 'Live Commercial Invoice Preview',
+      subtotal: 'Subtotal',
+      discount: 'Coupon Discount',
+      tax: 'Tax',
+      totalDue: 'Total Due (USD)',
+      effectivePer1k: 'Effective / 1K Calls',
+      prorationNet: 'Net Proration Delta',
+      tierBreakdown: 'Graduated Bracket Breakdown',
+      billTo: 'Bill To',
+      invoiceMeta: 'Invoice Details',
+      lineDescription: 'Description',
+      qty: 'Qty',
+      unitPrice: 'Unit Price',
+      amount: 'Amount',
+      paidStatus: 'OPEN — NET 30',
+      draftStatus: 'PRORATION ACTIVE',
+    },
+    webhooks: {
+      title: 'Scoped API Keys & HMAC-SHA256 Webhook Debugger',
+      subtitle: 'Web Crypto X-Orbital-Signature signing, one-time key reveal, HTTP fault simulation & exponential backoff jitter.',
+      apiKeysHeading: 'Scoped API Credentials',
+      createKey: 'Generate API Key',
+      keyNamePlaceholder: 'e.g. Settlement Reconciler Worker',
+      environment: 'Environment',
+      scopes: 'Scopes',
+      rotate: 'Rotate',
+      revoke: 'Revoke',
+      oneTimeSecretTitle: 'One-Time Secret Key Reveal',
+      oneTimeSecretHint: 'Store this credential securely now. Only its SHA-256 fingerprint is retained after dismissal.',
+      copySecret: 'Copy Secret',
+      copied: 'Copied',
+      dismiss: 'I have saved this key',
+      debuggerHeading: 'Webhook Delivery Inspector & Replay',
+      simulateHeading: 'Dispatch Signed Test Event',
+      eventType: 'Event Type',
+      scenario: 'Simulated Downstream Response',
+      dispatchEvent: 'Sign & Dispatch',
+      replayAs200: 'Replay (200 OK)',
+      replayAs500: 'Replay (500)',
+      replayAs429: 'Replay (429)',
+      signatureInspector: 'X-Orbital-Signature (HMAC-SHA256)',
+      verifySignature: 'Verify HMAC Signature',
+      retryScheduleHeading: 'Exponential Backoff + Equal Jitter Retry Schedule',
+      attempt: 'Attempt',
+      expCap: 'Exp Cap',
+      jitteredDelay: 'Jittered Wait',
+      cumulative: 'Cumulative',
+      scheduledUtc: 'Scheduled (UTC)',
+      noRetriesNeeded: 'Delivered with HTTP 200 OK — zero retries scheduled.',
+    },
+    audit: {
+      title: 'RBAC Enforcement Matrix & Immutable Audit Ledger',
+      subtitle: 'Cryptographic SHA-256 hash chain persisted in localStorage with tamper detection and formula-safe CSV export.',
+      rbacMatrixHeading: 'Role-Based Capability Matrix',
+      ledgerHeading: 'Hash-Chained Workspace Audit Trail',
+      chainVerified: 'SHA-256 Chain Verified',
+      chainCompromised: 'Chain Integrity Violation',
+      simulateTamper: 'Test Tamper Detection',
+      restoreChain: 'Restore Verified Ledger',
+      exportCsv: 'Export CSV (UTF-8 BOM)',
+      exportJson: 'Export JSON',
+      filterAllOrgs: 'All Tenants',
+      filterCurrentOrg: 'Current Tenant',
+      filterAllOutcomes: 'All Outcomes',
+      filterAllowed: 'Allowed',
+      filterDenied: 'Denied (RBAC)',
+      searchPlaceholder: 'Search actor, action, target, or SHA-256 prefix...',
+      capability: 'Capability',
+      domain: 'Domain',
+      seq: 'Seq',
+      timestamp: 'Timestamp (UTC)',
+      actorRole: 'Actor & Role',
+      actionTarget: 'Action & Target',
+      outcome: 'Outcome',
+      hashChain: 'SHA-256 Hash Link',
+    },
+    arch: {
+      title: 'Production Backend Blueprint (.NET 8/10, PostgreSQL RLS & Redis)',
+      subtitle: 'Reference enterprise multi-tenant architecture powering 5,000+ RPS, sub-45ms p99 latency, and zero cross-tenant leakage.',
+      rlsTab: 'PostgreSQL Row-Level Security',
+      redisTab: 'Redis Idempotency Locks',
+      dotnetTab: '.NET 8/10 Minimal API + Dapper',
+      rlsSimulatorTitle: 'Interactive Tenant Isolation Query Simulator',
+      rlsSimulatorDesc: 'PostgreSQL enforces tenant_id predicates at the storage engine layer via SET LOCAL app.current_tenant inside every transaction.',
+      executeQuery: 'Run RLS Query',
+      lockSimulatorTitle: 'Interactive Distributed Idempotency Lock (SET NX PX + Lua)',
+      acquireLock: 'Send Request (Acquire Lock)',
+      duplicateRequest: 'Send Duplicate Retry (Same Idempotency-Key)',
+      releaseLock: 'Commit & Lua Release',
+      benchmarkTitle: 'Production Concurrency & SLA Envelope',
+    },
+    palette: {
+      placeholder: 'Type a command, module, tenant, or role...',
+      empty: 'No matching commands.',
+      sections: {
+        modules: 'Workspace Modules',
+        organizations: 'Switch Tenant Organization',
+        roles: 'Switch Active RBAC Role',
+        actions: 'Quick Actions',
+      },
+      actions: {
+        toggleTheme: 'Toggle Daylight / Slate Dark Theme',
+        toggleLang: 'Switch Language (EN / VI)',
+        printInvoice: 'Open Billing & Print A4 Invoice',
+        exportAudit: 'Export Hash-Chained Audit Ledger (CSV)',
+      },
+    },
+  },
+  vi: {
+    appTagline: 'Nền Tảng Điều Hành SaaS Đa Tổ Chức',
+    organization: 'Tổ chức (Tenant)',
+    rbacRole: 'Vai trò RBAC hiện tại',
+    roleModeActive: 'Thực thi RBAC trực tiếp',
+    readOnlyLocked: 'Chế độ Viewer chỉ đọc — nút thay đổi bị khóa & ghi log',
+    collapseSidebar: 'Thu gọn thanh bên',
+    expandSidebar: 'Mở rộng thanh bên',
+    commandSearchPlaceholder: 'Tìm nhanh phân hệ, tổ chức, vai trò...',
+    commandKHint: '⌘K',
+    lightMode: 'Sáng (Daylight)',
+    darkMode: 'Tối (Slate)',
+    nav: {
+      sprint: { title: 'Bảng Sprint & Gantt', subtitle: 'Kanban giới hạn WIP & Đường găng CPM' },
+      billing: { title: 'Đo Lường & Hóa Đơn Stripe', subtitle: 'Bậc thang API, proration giữa kỳ & hóa đơn A4' },
+      webhooks: { title: 'API Key & Webhooks', subtitle: 'Ký HMAC-SHA256, backoff jitter & Replay' },
+      audit: { title: 'RBAC & Nhật Ký Kiểm Toán', subtitle: 'Ma trận quyền & sổ cái chuỗi băm SHA-256' },
+      architecture: { title: 'Kiến Trúc .NET / SQL', subtitle: 'PostgreSQL RLS, khóa Redis & Dapper API' },
+    },
+    roles: {
+      Owner: 'Toàn quyền tổ chức',
+      Admin: 'Hóa đơn, khóa & vận hành',
+      Member: 'Tác vụ & gửi lại webhook',
+      Viewer: 'Chỉ đọc & kiểm toán',
+    },
+    sprint: {
+      title: 'Quản Lý Sprint & Sơ Đồ Gantt Đường Găng (CPM)',
+      subtitle: 'Kiểm soát giới hạn WIP Kanban kết hợp tính toán đường găng ES/EF/LS/LF, độ trễ tự do và biểu đồ Burnup.',
+      newIssue: 'Tạo tác vụ',
+      createIssueTitle: 'Tạo Tác Vụ Kỹ Thuật Mới',
+      issueTitleLabel: 'Tiêu đề tác vụ',
+      assigneeLabel: 'Người phụ trách',
+      priorityLabel: 'Độ ưu tiên',
+      pointsLabel: 'Story Points',
+      durationLabel: 'Thời lượng (Ngày)',
+      dependenciesLabel: 'Phụ thuộc đầu vào',
+      cancel: 'Hủy',
+      create: 'Tạo tác vụ',
+      kanbanTab: 'Bảng Kanban',
+      ganttTab: 'Biểu Đồ Gantt CPM',
+      burnupTab: 'Burnup & Vận Tốc',
+      projectDuration: 'Tổng Thời Gian Đường Găng',
+      criticalTasks: 'Tác Vụ Đường Găng',
+      avgSlack: 'Độ Trễ Trung Bình',
+      velocity: 'Vận Tốc Sprint',
+      days: 'ngày',
+      pts: 'điểm',
+      ptsPerDay: 'điểm/ngày',
+      criticalPathBanner: 'Chuỗi Đường Găng (Độ trễ = 0 ngày)',
+      wipLimit: 'WIP',
+      moveBack: 'Lùi',
+      moveNext: 'Chuyển bước',
+      criticalBadge: 'ĐƯỜNG GĂNG',
+      floatDays: 'Dư',
+      esEf: 'ES / EF',
+      lsLf: 'LS / LF',
+      burnupTitle: 'Biểu Đồ Burnup 14 Ngày & Dự Báo Hoàn Thành',
+      idealLine: 'Tiến độ lý tưởng',
+      actualLine: 'Thực tế hoàn thành',
+      totalScope: 'Tổng phạm vi cam kết',
+      projectedFinish: 'Dự kiến xong',
+      columns: {
+        backlog: 'Tồn đọng',
+        in_progress: 'Đang làm',
+        in_review: 'Đang duyệt',
+        done: 'Hoàn tất',
+      },
+    },
+    billing: {
+      title: 'Định Giá Ghế + Lưu Lượng API & Proration Giữa Kỳ',
+      subtitle: 'Tính bậc thang API bằng số nguyên cent, bù trừ proration theo ngày còn lại, thuế VAT và hóa đơn A4.',
+      planTier: 'Gói Đăng Ký',
+      seatProration: 'Bù Trừ Ghế Giữa Chu Kỳ (Proration)',
+      currentSeats: 'Số ghế hiện tại',
+      targetSeats: 'Số ghế điều chỉnh',
+      daysRemaining: 'Số ngày còn lại (chu kỳ 30 ngày)',
+      usageMetering: 'Đo Lường Bậc Thang API',
+      apiCallsMtd: 'Lượt gọi API trong tháng',
+      couponCode: 'Mã giảm giá',
+      applyCoupon: 'Áp dụng',
+      clearCoupon: 'Xóa',
+      taxJurisdiction: 'Thuế suất VAT/GST',
+      printInvoice: 'In Hóa Đơn A4',
+      exportCsv: 'Xuất Sổ Cái CSV',
+      invoicePreview: 'Xem Trước Hóa Đơn Thương Mại',
+      subtotal: 'Tạm tính',
+      discount: 'Giảm giá',
+      tax: 'Thuế',
+      totalDue: 'Tổng Thanh Toán (USD)',
+      effectivePer1k: 'Chi phí / 1K lượt gọi',
+      prorationNet: 'Chênh lệch Proration',
+      tierBreakdown: 'Phân Tích Bậc Thang Lưu Lượng',
+      billTo: 'Khách hàng',
+      invoiceMeta: 'Thông tin hóa đơn',
+      lineDescription: 'Hạng mục',
+      qty: 'SL',
+      unitPrice: 'Đơn giá',
+      amount: 'Thành tiền',
+      paidStatus: 'CHỜ THANH TOÁN — NET 30',
+      draftStatus: 'ĐANG ÁP DỤNG PRORATION',
+    },
+    webhooks: {
+      title: 'Quản Lý API Key Phân Quyền & Trình Gỡ Lỗi Webhook HMAC',
+      subtitle: 'Ký X-Orbital-Signature bằng Web Crypto, hiển thị khóa 1 lần, giả lập lỗi HTTP & lịch retry Exponential Backoff.',
+      apiKeysHeading: 'API Key Theo Phạm Vi Quyền',
+      createKey: 'Tạo API Key',
+      keyNamePlaceholder: 'VD: Worker đối soát thanh toán',
+      environment: 'Môi trường',
+      scopes: 'Phạm vi quyền',
+      rotate: 'Xoay vòng',
+      revoke: 'Thu hồi',
+      oneTimeSecretTitle: 'Hiển Thị Khóa Bí Mật Một Lần Duy Nhất',
+      oneTimeSecretHint: 'Hãy lưu lại ngay bây giờ. Sau khi đóng, hệ thống chỉ giữ mã băm SHA-256.',
+      copySecret: 'Sao chép khóa',
+      copied: 'Đã chép',
+      dismiss: 'Tôi đã lưu khóa an toàn',
+      debuggerHeading: 'Trình Kiểm Tra Giao Webhook & Replay',
+      simulateHeading: 'Gửi Sự Kiện Giả Lập Có Chữ Ký',
+      eventType: 'Loại sự kiện',
+      scenario: 'Phản hồi giả lập từ đích',
+      dispatchEvent: 'Ký & Gửi',
+      replayAs200: 'Replay (200 OK)',
+      replayAs500: 'Replay (500)',
+      replayAs429: 'Replay (429)',
+      signatureInspector: 'Chữ ký X-Orbital-Signature (HMAC-SHA256)',
+      verifySignature: 'Xác Minh Chữ Ký HMAC',
+      retryScheduleHeading: 'Lịch Thử Lại Exponential Backoff + Equal Jitter',
+      attempt: 'Lần thử',
+      expCap: 'Trần hàm mũ',
+      jitteredDelay: 'Độ trễ Jitter',
+      cumulative: 'Tích lũy',
+      scheduledUtc: 'Thời điểm dự kiến (UTC)',
+      noRetriesNeeded: 'Đã giao thành công HTTP 200 OK — không cần thử lại.',
+    },
+    audit: {
+      title: 'Ma Trận Phân Quyền RBAC & Sổ Cái Kiểm Toán Bất Biến',
+      subtitle: 'Chuỗi băm SHA-256 lưu trên localStorage, phát hiện sửa đổi dữ liệu và xuất CSV chống lỗi công thức.',
+      rbacMatrixHeading: 'Ma Trận Quyền Hạn Theo Vai Trò',
+      ledgerHeading: 'Nhật Ký Kiểm Toán Chuỗi Băm (Hash-Chained)',
+      chainVerified: 'Chuỗi SHA-256 Hợp Lệ',
+      chainCompromised: 'Phát Hiện Xâm Phạm Chuỗi',
+      simulateTamper: 'Thử Giả Mạo Dữ Liệu',
+      restoreChain: 'Khôi Phục Chuỗi Chuẩn',
+      exportCsv: 'Xuất CSV (UTF-8 BOM)',
+      exportJson: 'Xuất JSON',
+      filterAllOrgs: 'Mọi tổ chức',
+      filterCurrentOrg: 'Tổ chức hiện tại',
+      filterAllOutcomes: 'Mọi kết quả',
+      filterAllowed: 'Cho phép',
+      filterDenied: 'Bị chặn (RBAC)',
+      searchPlaceholder: 'Tìm người thực hiện, hành động, mục tiêu hoặc mã băm...',
+      capability: 'Quyền hạn',
+      domain: 'Nhóm',
+      seq: 'STT',
+      timestamp: 'Thời gian (UTC)',
+      actorRole: 'Người dùng & Vai trò',
+      actionTarget: 'Hành động & Mục tiêu',
+      outcome: 'Kết quả',
+      hashChain: 'Liên kết băm SHA-256',
+    },
+    arch: {
+      title: 'Kiến Trúc Backend Chuẩn Sản Xuất (.NET 8/10, PostgreSQL RLS & Redis)',
+      subtitle: 'Bản thiết kế hệ thống đa tổ chức chịu tải 5,000+ RPS, độ trễ p99 < 45ms và cách ly dữ liệu tuyệt đối.',
+      rlsTab: 'PostgreSQL Row-Level Security',
+      redisTab: 'Khóa Phân Tán Redis Idempotency',
+      dotnetTab: '.NET 8/10 Minimal API + Dapper',
+      rlsSimulatorTitle: 'Trình Mô Phỏng Cách Ly Truy Vấn Theo Tenant (RLS)',
+      rlsSimulatorDesc: 'PostgreSQL ép điều kiện tenant_id ngay ở tầng lưu trữ thông qua SET LOCAL app.current_tenant trong mỗi giao dịch.',
+      executeQuery: 'Chạy Truy Vấn RLS',
+      lockSimulatorTitle: 'Mô Phỏng Khóa Chống Trùng Lặp (Redis SET NX PX + Lua)',
+      acquireLock: 'Gửi Yêu Cầu (Chiếm Khóa)',
+      duplicateRequest: 'Gửi Trùng Lặp (Cùng Idempotency-Key)',
+      releaseLock: 'Hoàn Tất & Nhả Khóa Lua',
+      benchmarkTitle: 'Chỉ Số Chịu Tải & SLA Thực Chiến',
+    },
+    palette: {
+      placeholder: 'Nhập lệnh, phân hệ, tổ chức hoặc vai trò...',
+      empty: 'Không tìm thấy lệnh phù hợp.',
+      sections: {
+        modules: 'Phân hệ hệ thống',
+        organizations: 'Chuyển tổ chức (Tenant)',
+        roles: 'Chuyển vai trò RBAC',
+        actions: 'Thao tác nhanh',
+      },
+      actions: {
+        toggleTheme: 'Đổi giao diện Sáng / Tối',
+        toggleLang: 'Đổi ngôn ngữ (EN / VI)',
+        printInvoice: 'Mở Hóa Đơn & In A4',
+        exportAudit: 'Xuất Nhật Ký Kiểm Toán (CSV)',
+      },
+    },
+  },
+};
