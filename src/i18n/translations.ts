@@ -14,6 +14,8 @@ export interface Translations {
   commandKHint: string;
   lightMode: string;
   darkMode: string;
+  liveMultiTabSync: string;
+  syncPeersConnected: string;
   nav: Record<ModuleId, { title: string; subtitle: string }>;
   roles: {
     Owner: string;
@@ -57,6 +59,24 @@ export interface Translations {
     actualLine: string;
     totalScope: string;
     projectedFinish: string;
+    undo: string;
+    redo: string;
+    dragHint: string;
+    openDetails: string;
+    ganttDepsLegend: string;
+    drawer: {
+      stageLabel: string;
+      specHeading: string;
+      previewTab: string;
+      editTab: string;
+      saveChanges: string;
+      savedToast: string;
+      commentsHeading: string;
+      commentPlaceholder: string;
+      postComment: string;
+      noComments: string;
+      readOnlyNotice: string;
+    };
     columns: {
       backlog: string;
       in_progress: string;
@@ -202,6 +222,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     commandKHint: '⌘K',
     lightMode: 'Daylight',
     darkMode: 'Slate Dark',
+    liveMultiTabSync: 'Live Multi-Tab Sync',
+    syncPeersConnected: 'tabs synced',
     nav: {
       sprint: { title: 'Sprint Board & Gantt', subtitle: 'Kanban WIP & Critical Path Method (CPM)' },
       billing: { title: 'Usage & Stripe Billing', subtitle: 'Tiered metering, mid-cycle proration & A4 invoice' },
@@ -251,6 +273,24 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       actualLine: 'Actual Completed',
       totalScope: 'Committed Scope',
       projectedFinish: 'Projected Finish',
+      undo: 'Undo',
+      redo: 'Redo',
+      dragHint: 'Drag cards across lanes or click to inspect spec & comments',
+      openDetails: 'Open issue details',
+      ganttDepsLegend: 'SVG dependency arrows update live as durations change',
+      drawer: {
+        stageLabel: 'Workflow Stage',
+        specHeading: 'Engineering Spec (Markdown)',
+        previewTab: 'Preview',
+        editTab: 'Edit Spec',
+        saveChanges: 'Save Changes',
+        savedToast: 'Issue specification updated',
+        commentsHeading: 'Team Discussion',
+        commentPlaceholder: 'Add a technical note or review comment...',
+        postComment: 'Post Comment',
+        noComments: 'No discussion comments yet. Start the thread below.',
+        readOnlyNotice: 'Viewer role is read-only — issue editing and commenting are locked.',
+      },
       columns: {
         backlog: 'Backlog',
         in_progress: 'In Progress',
@@ -394,6 +434,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     commandKHint: '⌘K',
     lightMode: 'Sáng (Daylight)',
     darkMode: 'Tối (Slate)',
+    liveMultiTabSync: 'Đồng Bộ Đa Tab',
+    syncPeersConnected: 'tab kết nối',
     nav: {
       sprint: { title: 'Bảng Sprint & Gantt', subtitle: 'Kanban giới hạn WIP & Đường găng CPM' },
       billing: { title: 'Đo Lường & Hóa Đơn Stripe', subtitle: 'Bậc thang API, proration giữa kỳ & hóa đơn A4' },
@@ -443,6 +485,24 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       actualLine: 'Thực tế hoàn thành',
       totalScope: 'Tổng phạm vi cam kết',
       projectedFinish: 'Dự kiến xong',
+      undo: 'Hoàn tác',
+      redo: 'Làm lại',
+      dragHint: 'Kéo thả thẻ giữa các cột hoặc bấm để mở chi tiết & bình luận',
+      openDetails: 'Mở chi tiết tác vụ',
+      ganttDepsLegend: 'Mũi tên phụ thuộc SVG tự cập nhật khi đổi số ngày',
+      drawer: {
+        stageLabel: 'Trạng thái quy trình',
+        specHeading: 'Đặc tả kỹ thuật (Markdown)',
+        previewTab: 'Xem trước',
+        editTab: 'Chỉnh sửa',
+        saveChanges: 'Lưu thay đổi',
+        savedToast: 'Đã cập nhật đặc tả tác vụ',
+        commentsHeading: 'Trao đổi nhóm',
+        commentPlaceholder: 'Nhập ghi chú kỹ thuật hoặc phản hồi duyệt code...',
+        postComment: 'Gửi bình luận',
+        noComments: 'Chưa có bình luận nào. Bắt đầu trao đổi bên dưới.',
+        readOnlyNotice: 'Vai trò Viewer chỉ đọc — chỉnh sửa tác vụ và bình luận đã bị khóa.',
+      },
       columns: {
         backlog: 'Tồn đọng',
         in_progress: 'Đang làm',

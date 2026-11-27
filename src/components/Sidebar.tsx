@@ -84,7 +84,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     color: 'var(--brand-primary)',
                   }}
                 >
-                  SaaS
+                  v2.0
                 </span>
               </div>
               <p className="text-[11px] truncate" style={{ color: 'var(--ink-muted)' }}>

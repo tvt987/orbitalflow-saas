@@ -1,0 +1,86 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: orbitalflow-web
+    ports:
+      - "8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - orbitalflow-net
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: orbitalflow-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=orbitalflow;Username=orbitalflow;Password=orbitalflow_dev_secret
+      ConnectionStrings__Redis: redis:6379
+    ports:
+      - "5080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - orbitalflow-net
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: orbitalflow-postgres
+    environment:
+      POSTGRES_DB: orbitalflow
+      POSTGRES_USER: orbitalflow
+      POSTGRES_PASSWORD: orbitalflow_dev_secret
+    ports:
+      - "5432:5432"
+    volumes:
+      - orbitalflow_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orbitalflow -d orbitalflow"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - orbitalflow-net
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: orbitalflow-redis
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - orbitalflow_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - orbitalflow-net
+    restart: unless-stopped
+
+volumes:
+  orbitalflow_pgdata:
+  orbitalflow_redisdata:
+
+networks:
+  orbitalflow-net:
+    driver: bridge

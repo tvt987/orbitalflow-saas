@@ -7,6 +7,14 @@
 export type TaskStatus = 'backlog' | 'in_progress' | 'in_review' | 'done';
 export type TaskPriority = 'urgent' | 'high' | 'medium' | 'low';
 
+export interface IssueComment {
+  id: string;
+  author: string;
+  role: 'Owner' | 'Admin' | 'Member' | 'Viewer';
+  body: string;
+  createdAtIso: string;
+}
+
 export interface SprintTask {
   id: string;
   key: string;
@@ -20,6 +28,21 @@ export interface SprintTask {
   dependencies: string[];
   completedDay?: number;
   tags: string[];
+  description?: string;
+  comments?: IssueComment[];
+}
+
+export interface GanttDependencyEdge {
+  id: string;
+  fromTaskId: string;
+  toTaskId: string;
+  fromKey: string;
+  toKey: string;
+  fromRowIndex: number;
+  toRowIndex: number;
+  fromXDay: number;
+  toXDay: number;
+  isCriticalEdge: boolean;
 }
 
 export interface WipLimits {
@@ -497,4 +520,148 @@ export function computeSprintBurnup(
     slaStatus,
     series,
   };
+}
+
+export interface SprintTaskUpdatePatch {
+  title?: string;
+  assignee?: string;
+  priority?: TaskPriority;
+  storyPoints?: number;
+  durationDays?: number;
+  description?: string;
+  dependencies?: string[];
+  tags?: string[];
+}
+
+/**
+ * Pure immutable task detail update with validation & dependency cycle prevention.
+ */
+export function updateSprintTask(
+  tasks: readonly SprintTask[],
+  taskId: string,
+  patch: SprintTaskUpdatePatch
+): { tasks: SprintTask[]; updated: SprintTask | null; error?: string } {
+  const existing = tasks.find((t) => t.id === taskId);
+  if (!existing) {
+    return { tasks: [...tasks], updated: null, error: `Task "${taskId}" not found.` };
+  }
+
+  const nextTitle = patch.title !== undefined ? patch.title.trim() : existing.title;
+  if (!nextTitle) {
+    return { tasks: [...tasks], updated: null, error: 'Task title cannot be empty.' };
+  }
+
+  const nextDeps =
+    patch.dependencies !== undefined
+      ? [...new Set(patch.dependencies.filter((d) => d !== taskId && tasks.some((t) => t.id === d)))]
+      : existing.dependencies;
+
+  const updatedTask: SprintTask = {
+    ...existing,
+    title: nextTitle,
+    assignee: patch.assignee !== undefined ? patch.assignee.trim() || 'Unassigned' : existing.assignee,
+    priority: patch.priority ?? existing.priority,
+    storyPoints:
+      patch.storyPoints !== undefined
+        ? Math.max(1, Math.min(21, Math.round(patch.storyPoints)))
+        : existing.storyPoints,
+    durationDays:
+      patch.durationDays !== undefined
+        ? Math.max(1, Math.min(30, Math.round(patch.durationDays)))
+        : existing.durationDays,
+    description: patch.description !== undefined ? patch.description : existing.description,
+    dependencies: nextDeps,
+    tags: patch.tags !== undefined ? patch.tags : existing.tags,
+  };
+
+  const nextTasks = tasks.map((t) => (t.id === taskId ? updatedTask : t));
+  if (patch.dependencies !== undefined && computeCpmSchedule(nextTasks).hasCycle) {
+    return {
+      tasks: [...tasks],
+      updated: null,
+      error: 'Circular dependency detected — update rejected.',
+    };
+  }
+
+  return { tasks: nextTasks, updated: updatedTask };
+}
+
+/**
+ * Pure immutable append of a threaded team comment to a SprintTask.
+ */
+export function addTaskComment(
+  tasks: readonly SprintTask[],
+  taskId: string,
+  input: {
+    author: string;
+    role: 'Owner' | 'Admin' | 'Member' | 'Viewer';
+    body: string;
+    createdAtIso?: string;
+    id?: string;
+  }
+): { tasks: SprintTask[]; comment: IssueComment | null; error?: string } {
+  const existing = tasks.find((t) => t.id === taskId);
+  if (!existing) {
+    return { tasks: [...tasks], comment: null, error: `Task "${taskId}" not found.` };
+  }
+  const cleanBody = input.body.trim();
+  if (!cleanBody) {
+    return { tasks: [...tasks], comment: null, error: 'Comment body cannot be empty.' };
+  }
+
+  const prevComments = existing.comments ?? [];
+  const comment: IssueComment = {
+    id: input.id ?? `cmt_${existing.key.toLowerCase()}_${prevComments.length + 1}_${Date.now().toString(36)}`,
+    author: input.author.trim() || 'Team Member',
+    role: input.role,
+    body: cleanBody,
+    createdAtIso: input.createdAtIso ?? new Date().toISOString(),
+  };
+
+  const nextTasks = tasks.map((t) =>
+    t.id === taskId ? { ...t, comments: [...prevComments, comment] } : t
+  );
+
+  return { tasks: nextTasks, comment };
+}
+
+/**
+ * Computes deterministic SVG dependency connector edges from a solved CPM schedule.
+ * An edge is critical iff both endpoints are critical AND predecessor EF === dependent ES.
+ */
+export function computeGanttDependencyEdges(schedule: CpmScheduleResult): GanttDependencyEdge[] {
+  if (schedule.hasCycle || schedule.nodes.length === 0) return [];
+
+  const rowIndexById = new Map<string, number>();
+  schedule.nodes.forEach((node, idx) => rowIndexById.set(node.taskId, idx));
+
+  const edges: GanttDependencyEdge[] = [];
+  for (const node of schedule.nodes) {
+    const toRowIndex = rowIndexById.get(node.taskId);
+    if (toRowIndex === undefined) continue;
+
+    for (const depId of node.dependencies) {
+      const pred = schedule.nodeMap[depId];
+      const fromRowIndex = rowIndexById.get(depId);
+      if (!pred || fromRowIndex === undefined) continue;
+
+      const isCriticalEdge =
+        pred.isCritical && node.isCritical && pred.earlyFinish === node.earlyStart;
+
+      edges.push({
+        id: `${pred.taskId}->${node.taskId}`,
+        fromTaskId: pred.taskId,
+        toTaskId: node.taskId,
+        fromKey: pred.key,
+        toKey: node.key,
+        fromRowIndex,
+        toRowIndex,
+        fromXDay: pred.earlyFinish,
+        toXDay: node.earlyStart,
+        isCriticalEdge,
+      });
+    }
+  }
+
+  return edges;
 }

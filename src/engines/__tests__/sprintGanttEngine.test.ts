@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_WIP_LIMITS,
   type SprintTask,
+  addTaskComment,
   computeCpmSchedule,
+  computeGanttDependencyEdges,
   computeSprintBurnup,
   createSprintTask,
   transitionTaskStage,
+  updateSprintTask,
   validateStageTransition,
   wouldCreateCycle,
 } from '../sprintGanttEngine';
@@ -237,5 +240,98 @@ describe('sprintGanttEngine', () => {
     ];
     const breached = computeSprintBurnup(breachedTasks, 14, 8);
     expect(breached.slaStatus).toBe('breached');
+  });
+
+  it('updates task title, priority, story points, duration, and Markdown spec immutably', () => {
+    const tasks = [makeTask({ id: 't1', key: 'K-1', title: 'Old title', storyPoints: 3, durationDays: 2 })];
+    const res = updateSprintTask(tasks, 't1', {
+      title: 'Refactored RLS Query Engine',
+      priority: 'urgent',
+      storyPoints: 13,
+      durationDays: 5,
+      description: '## Spec\n- Must enforce `FORCE ROW LEVEL SECURITY`',
+    });
+
+    expect(res.error).toBeUndefined();
+    expect(res.updated?.title).toBe('Refactored RLS Query Engine');
+    expect(res.updated?.priority).toBe('urgent');
+    expect(res.updated?.storyPoints).toBe(13);
+    expect(res.updated?.durationDays).toBe(5);
+    expect(res.updated?.description).toContain('FORCE ROW LEVEL SECURITY');
+    expect(tasks[0].title).toBe('Old title');
+  });
+
+  it('rejects empty titles and circular dependencies inside updateSprintTask', () => {
+    const tasks = [
+      makeTask({ id: 'a', key: 'K-1', dependencies: [] }),
+      makeTask({ id: 'b', key: 'K-2', dependencies: ['a'] }),
+    ];
+
+    const blankRes = updateSprintTask(tasks, 'a', { title: '   ' });
+    expect(blankRes.updated).toBeNull();
+    expect(blankRes.error).toMatch(/empty/i);
+
+    const cycleRes = updateSprintTask(tasks, 'a', { dependencies: ['b'] });
+    expect(cycleRes.updated).toBeNull();
+    expect(cycleRes.error).toMatch(/Circular dependency/i);
+  });
+
+  it('appends threaded team comments immutably and rejects blank comments', () => {
+    const tasks = [makeTask({ id: 't1', key: 'ACM-104' })];
+    const blank = addTaskComment(tasks, 't1', { author: 'Tinh', role: 'Owner', body: '   ' });
+    expect(blank.comment).toBeNull();
+    expect(blank.error).toMatch(/empty/i);
+
+    const added = addTaskComment(tasks, 't1', {
+      author: 'Claire Vance',
+      role: 'Owner',
+      body: 'Verified proration cent rounding on 14/30 remaining days.',
+      createdAtIso: '2026-11-27T12:00:00.000Z',
+    });
+    expect(added.error).toBeUndefined();
+    expect(added.tasks[0].comments).toHaveLength(1);
+    expect(added.tasks[0].comments?.[0].author).toBe('Claire Vance');
+    expect(tasks[0].comments).toBeUndefined();
+  });
+
+  it('computes SVG Gantt dependency edges distinguishing critical vs non-critical paths', () => {
+    const tasks = [
+      makeTask({ id: 'a', key: 'K-1', durationDays: 3, dependencies: [] }),
+      makeTask({ id: 'b', key: 'K-2', durationDays: 5, dependencies: ['a'] }),
+      makeTask({ id: 'c', key: 'K-3', durationDays: 2, dependencies: ['a'] }),
+      makeTask({ id: 'd', key: 'K-4', durationDays: 2, dependencies: ['b', 'c'] }),
+    ];
+    const schedule = computeCpmSchedule(tasks);
+    const edges = computeGanttDependencyEdges(schedule);
+
+    expect(edges).toHaveLength(4);
+    const ab = edges.find((e) => e.fromKey === 'K-1' && e.toKey === 'K-2');
+    const ac = edges.find((e) => e.fromKey === 'K-1' && e.toKey === 'K-3');
+    const bd = edges.find((e) => e.fromKey === 'K-2' && e.toKey === 'K-4');
+    const cd = edges.find((e) => e.fromKey === 'K-3' && e.toKey === 'K-4');
+
+    expect(ab?.isCriticalEdge).toBe(true);
+    expect(bd?.isCriticalEdge).toBe(true);
+    expect(ac?.isCriticalEdge).toBe(false);
+    expect(cd?.isCriticalEdge).toBe(false);
+    expect(ab?.fromXDay).toBe(3);
+    expect(ab?.toXDay).toBe(3);
+  });
+
+  it('recalculates critical path edges dynamically when non-critical task duration grows', () => {
+    const baseTasks = [
+      makeTask({ id: 'a', key: 'K-1', durationDays: 2, dependencies: [] }),
+      makeTask({ id: 'b', key: 'K-2', durationDays: 4, dependencies: ['a'] }),
+      makeTask({ id: 'c', key: 'K-3', durationDays: 2, dependencies: ['a'] }),
+      makeTask({ id: 'd', key: 'K-4', durationDays: 2, dependencies: ['b', 'c'] }),
+    ];
+    const expanded = updateSprintTask(baseTasks, 'c', { durationDays: 8 }).tasks;
+    const sched = computeCpmSchedule(expanded);
+    const edges = computeGanttDependencyEdges(sched);
+
+    expect(sched.projectDurationDays).toBe(12);
+    expect(edges.find((e) => e.fromKey === 'K-1' && e.toKey === 'K-3')?.isCriticalEdge).toBe(true);
+    expect(edges.find((e) => e.fromKey === 'K-3' && e.toKey === 'K-4')?.isCriticalEdge).toBe(true);
+    expect(edges.find((e) => e.fromKey === 'K-2' && e.toKey === 'K-4')?.isCriticalEdge).toBe(false);
   });
 });

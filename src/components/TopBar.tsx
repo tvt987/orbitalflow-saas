@@ -2,7 +2,7 @@ import React from 'react';
 import type { OrganizationProfile } from '../data/seedData';
 import type { RbacRole } from '../engines/rbacEngine';
 import type { Locale, ModuleId, Translations } from '../i18n/translations';
-import { GlobeIcon, LockIcon, MenuIcon, MoonIcon, SearchIcon, SunIcon } from './Icons';
+import { BroadcastIcon, GlobeIcon, LockIcon, MenuIcon, MoonIcon, SearchIcon, SunIcon } from './Icons';
 
 interface TopBarProps {
   t: Translations;
@@ -15,6 +15,9 @@ interface TopBarProps {
   onToggleDarkMode: () => void;
   onOpenPalette: () => void;
   onOpenMobileMenu: () => void;
+  syncSupported: boolean;
+  syncPeerCount: number;
+  lastSyncPulseAt: number;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -28,6 +31,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   onToggleDarkMode,
   onOpenPalette,
   onOpenMobileMenu,
+  syncSupported,
+  syncPeerCount,
+  lastSyncPulseAt,
 }) => {
   return (
     <header
@@ -84,8 +90,35 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
       </div>
 
-      {/* Right: Command Launcher + EN/VI + Light/Dark */}
+      {/* Right: Multi-Tab Sync Badge + Command Launcher + EN/VI + Light/Dark */}
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        {syncSupported && (
+          <div
+            data-testid="multi-tab-sync-badge"
+            data-peer-count={syncPeerCount}
+            data-last-sync={lastSyncPulseAt}
+            title={`${t.liveMultiTabSync} (BroadcastChannel)`}
+            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium shrink-0"
+            style={{
+              backgroundColor: 'var(--emerald-bg)',
+              color: 'var(--emerald-fg)',
+              border: '1px solid var(--emerald-border)',
+            }}
+          >
+            <span
+              className="w-1.5 h-1.5 rounded-full animate-pulse shrink-0"
+              style={{ backgroundColor: 'var(--emerald-fg)' }}
+            />
+            <BroadcastIcon className="w-3 h-3 shrink-0" />
+            <span className="hidden xl:inline">{t.liveMultiTabSync}</span>
+            {syncPeerCount > 0 && (
+              <span className="font-mono text-[10px] font-semibold tabular-nums">
+                ({syncPeerCount + 1} {t.syncPeersConnected})
+              </span>
+            )}
+          </div>
+        )}
+
         <button
           type="button"
           data-testid="open-command-palette"

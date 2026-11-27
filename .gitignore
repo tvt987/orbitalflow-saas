@@ -4,3 +4,8 @@ dist
 *.local
 .vitest
 coverage
+backend/**/bin/
+backend/**/obj/
+TestResults/
+*.user
+*.suo

@@ -1,0 +1,411 @@
+openapi: 3.1.0
+info:
+  title: OrbitalFlow Enterprise Control Plane API
+  version: 2.0.0
+  description: >
+    Multi-tenant B2B SaaS Operations, Critical Path Method (CPM) Sprint Delivery,
+    Stripe-style Integer-Cent Usage Metering & Proration, RFC 2104 HMAC-SHA256
+    Webhook Signing, and SHA-256 Hash-Chained Audit Ledger API built on .NET 10.
+  contact:
+    name: Truong Van Tinh — Solution Architect
+    email: tinhkun102@gmail.com
+    url: https://github.com/tvt987/orbitalflow-saas
+servers:
+  - url: http://localhost:5080
+    description: Local .NET 10 API server (Docker Compose / Kestrel)
+  - url: http://localhost:8080
+    description: Nginx Reverse Proxy Gateway (Docker Compose)
+tags:
+  - name: System
+    description: Service liveness and OpenAPI schema discovery
+  - name: Multi-Tenant Control Plane
+    description: Tenant-isolated operations enforcing X-Tenant-Id and X-Role RBAC policies
+paths:
+  /health:
+    get:
+      tags: [System]
+      operationId: HealthCheck
+      summary: Service liveness probe
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service, version, runtime, timestampUtc]
+                properties:
+                  status: { type: string, example: healthy }
+                  service: { type: string, example: OrbitalFlow.Api }
+                  version: { type: string, example: 2.0.0 }
+                  runtime: { type: string, example: .NET 10 }
+                  timestampUtc: { type: string, format: date-time }
+
+  /api/v1/tenants/{tenantId}/issues:
+    parameters:
+      - $ref: '#/components/parameters/TenantIdPath'
+      - $ref: '#/components/parameters/TenantIdHeader'
+      - $ref: '#/components/parameters/RoleHeader'
+      - $ref: '#/components/parameters/ActorHeader'
+    get:
+      tags: [Multi-Tenant Control Plane]
+      operationId: ListTenantIssues
+      summary: List sprint issues strictly scoped to tenantId
+      description: Requires X-Tenant-Id matching {tenantId} and capability issue:read (Viewer or higher).
+      responses:
+        '200':
+          description: Tenant-scoped sprint issues
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tenantId, count, issues]
+                properties:
+                  tenantId: { type: string, example: org-acme }
+                  count: { type: integer, example: 6 }
+                  issues:
+                    type: array
+                    items: { $ref: '#/components/schemas/SprintIssue' }
+        '403':
+          $ref: '#/components/responses/ForbiddenPolicy'
+        '404':
+          $ref: '#/components/responses/TenantNotFound'
+    post:
+      tags: [Multi-Tenant Control Plane]
+      operationId: CreateTenantIssue
+      summary: Create a sprint issue with cycle validation and audit ledger recording
+      description: Requires X-Tenant-Id matching {tenantId} and capability issue:write (Member or higher). Viewer requests return 403 Forbidden and append a denied audit entry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateIssueRequest' }
+      responses:
+        '201':
+          description: Issue created and appended to tenant SHA-256 audit chain
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SprintIssue' }
+        '400':
+          description: Validation error or circular dependency detected
+        '403':
+          $ref: '#/components/responses/ForbiddenPolicy'
+        '404':
+          $ref: '#/components/responses/TenantNotFound'
+
+  /api/v1/tenants/{tenantId}/gantt/cpm:
+    parameters:
+      - $ref: '#/components/parameters/TenantIdPath'
+      - $ref: '#/components/parameters/TenantIdHeader'
+      - $ref: '#/components/parameters/RoleHeader'
+    get:
+      tags: [Multi-Tenant Control Plane]
+      operationId: ComputeTenantCpmGantt
+      summary: Compute Critical Path Method (CPM) schedule, float slack, and dependency edges
+      description: Executes Kahn topological sort, forward/backward passes (ES/EF/LS/LF), total/free float, critical path extraction, and dependency edge vectors.
+      responses:
+        '200':
+          description: Computed CPM schedule
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CpmScheduleResult' }
+        '403':
+          $ref: '#/components/responses/ForbiddenPolicy'
+        '404':
+          $ref: '#/components/responses/TenantNotFound'
+
+  /api/v1/tenants/{tenantId}/billing/prorate:
+    parameters:
+      - $ref: '#/components/parameters/TenantIdPath'
+      - $ref: '#/components/parameters/TenantIdHeader'
+      - $ref: '#/components/parameters/RoleHeader'
+      - $ref: '#/components/parameters/ActorHeader'
+    post:
+      tags: [Multi-Tenant Control Plane]
+      operationId: ComputeBillingProration
+      summary: Compute exact integer-cent graduated usage metering, mid-cycle seat proration, coupons, and tax
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BillingProrateRequest' }
+      responses:
+        '200':
+          description: Computed commercial invoice proration report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BillingProrationReport' }
+        '403':
+          $ref: '#/components/responses/ForbiddenPolicy'
+        '404':
+          $ref: '#/components/responses/TenantNotFound'
+
+  /api/v1/tenants/{tenantId}/webhooks/sign:
+    parameters:
+      - $ref: '#/components/parameters/TenantIdPath'
+      - $ref: '#/components/parameters/TenantIdHeader'
+      - $ref: '#/components/parameters/RoleHeader'
+      - $ref: '#/components/parameters/ActorHeader'
+    post:
+      tags: [Multi-Tenant Control Plane]
+      operationId: SignTenantWebhook
+      summary: Sign a webhook payload with RFC 2104 HMAC-SHA256 (X-Orbital-Signature)
+      description: Requires capability webhook:replay (Member or higher). Uses tenant signing secret and verifies with CryptographicOperations.FixedTimeEquals.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebhookSignRequest' }
+      responses:
+        '200':
+          description: Signed webhook metadata and verification result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebhookSignResponse' }
+        '400':
+          description: Missing payload
+        '403':
+          $ref: '#/components/responses/ForbiddenPolicy'
+        '404':
+          $ref: '#/components/responses/TenantNotFound'
+
+  /api/v1/tenants/{tenantId}/audit/verify:
+    parameters:
+      - $ref: '#/components/parameters/TenantIdPath'
+      - $ref: '#/components/parameters/TenantIdHeader'
+      - $ref: '#/components/parameters/RoleHeader'
+    get:
+      tags: [Multi-Tenant Control Plane]
+      operationId: VerifyTenantAuditChain
+      summary: Verify SHA-256 hash-chained audit ledger integrity for tenantId
+      responses:
+        '200':
+          description: Cryptographic chain verification result and ordered entries
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditVerifyResponse' }
+        '403':
+          $ref: '#/components/responses/ForbiddenPolicy'
+        '404':
+          $ref: '#/components/responses/TenantNotFound'
+
+components:
+  parameters:
+    TenantIdPath:
+      name: tenantId
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [org-acme, org-nordic, org-pacific]
+      description: Target organization tenant identifier
+    TenantIdHeader:
+      name: X-Tenant-Id
+      in: header
+      required: true
+      schema: { type: string }
+      description: Caller tenant context; must exactly match path tenantId (defense-in-depth alongside PostgreSQL RLS)
+    RoleHeader:
+      name: X-Role
+      in: header
+      required: false
+      schema:
+        type: string
+        enum: [Viewer, Member, Admin, Owner]
+        default: Viewer
+      description: Caller RBAC role evaluated against the 18-capability matrix
+    ActorHeader:
+      name: X-Actor
+      in: header
+      required: false
+      schema: { type: string }
+      description: Optional caller identity recorded in the SHA-256 audit chain
+
+  responses:
+    ForbiddenPolicy:
+      description: Cross-tenant mismatch or insufficient RBAC role capability
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/PolicyErrorResponse' }
+    TenantNotFound:
+      description: Tenant identifier does not exist
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: { type: string, example: TENANT_NOT_FOUND }
+              message: { type: string }
+
+  schemas:
+    PolicyErrorResponse:
+      type: object
+      required: [error, reasonCode, message, requiredRoles]
+      properties:
+        error: { type: string, example: Forbidden }
+        reasonCode: { type: string, enum: [TENANT_MISMATCH, INSUFFICIENT_ROLE, INVALID_ROLE] }
+        message: { type: string }
+        requiredRoles:
+          type: array
+          items: { type: string }
+
+    SprintIssue:
+      type: object
+      required: [id, key, tenantId, title, assignee, status, priority, storyPoints, durationDays, dependencies, tags]
+      properties:
+        id: { type: string }
+        key: { type: string, example: ACM-104 }
+        tenantId: { type: string, example: org-acme }
+        title: { type: string }
+        description: { type: string }
+        assignee: { type: string }
+        status: { type: string, enum: [backlog, in_progress, in_review, done] }
+        priority: { type: string, enum: [urgent, high, medium, low] }
+        storyPoints: { type: integer, minimum: 1, maximum: 21 }
+        durationDays: { type: integer, minimum: 1, maximum: 30 }
+        dependencies:
+          type: array
+          items: { type: string }
+        tags:
+          type: array
+          items: { type: string }
+        completedDay: { type: [integer, 'null'] }
+
+    CreateIssueRequest:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1 }
+        description: { type: string }
+        assignee: { type: string }
+        priority: { type: string, enum: [urgent, high, medium, low], default: high }
+        storyPoints: { type: integer, minimum: 1, maximum: 21, default: 5 }
+        durationDays: { type: integer, minimum: 1, maximum: 30, default: 2 }
+        dependencies:
+          type: array
+          items: { type: string }
+        tags:
+          type: array
+          items: { type: string }
+
+    CpmScheduleResult:
+      type: object
+      required: [hasCycle, projectDurationDays, nodes, criticalPathIds, criticalPathKeys, criticalTaskCount, averageSlackDays, dependencyEdges]
+      properties:
+        hasCycle: { type: boolean }
+        cycleTaskIds:
+          type: array
+          items: { type: string }
+        projectDurationDays: { type: integer, example: 14 }
+        criticalPathIds:
+          type: array
+          items: { type: string }
+        criticalPathKeys:
+          type: array
+          items: { type: string }
+        criticalTaskCount: { type: integer }
+        averageSlackDays: { type: number }
+        nodes:
+          type: array
+          items:
+            type: object
+            properties:
+              taskId: { type: string }
+              key: { type: string }
+              durationDays: { type: integer }
+              earlyStart: { type: integer }
+              earlyFinish: { type: integer }
+              lateStart: { type: integer }
+              lateFinish: { type: integer }
+              totalFloat: { type: integer }
+              freeFloat: { type: integer }
+              isCritical: { type: boolean }
+        dependencyEdges:
+          type: array
+          items:
+            type: object
+            properties:
+              fromTaskId: { type: string }
+              toTaskId: { type: string }
+              fromKey: { type: string }
+              toKey: { type: string }
+              fromXDay: { type: integer }
+              toXDay: { type: integer }
+              isCriticalEdge: { type: boolean }
+
+    BillingProrateRequest:
+      type: object
+      required: [planId, currentSeats, targetSeats, daysRemaining]
+      properties:
+        planId: { type: string, enum: [starter, growth, enterprise], example: growth }
+        currentSeats: { type: integer, minimum: 1, example: 18 }
+        targetSeats: { type: integer, minimum: 1, example: 24 }
+        daysRemaining: { type: integer, minimum: 0, maximum: 31, example: 14 }
+        daysInCycle: { type: integer, default: 30, example: 30 }
+        apiCallsCount: { type: integer, format: int64, example: 1420000 }
+        taxRatePercent: { type: number, example: 20 }
+        taxLabel: { type: string, example: UK VAT }
+        couponCode: { type: [string, 'null'], example: SCALE10 }
+
+    BillingProrationReport:
+      type: object
+      required: [tenantId, baseSeatSubtotalCents, usageSubtotalCents, subtotalCents, discountCents, taxableAmountCents, taxCents, totalDueCents]
+      properties:
+        tenantId: { type: string }
+        baseSeatSubtotalCents: { type: integer, format: int64, example: 106200 }
+        usageSubtotalCents: { type: integer, format: int64, example: 230400 }
+        subtotalCents: { type: integer, format: int64, example: 353120 }
+        appliedCouponCode: { type: [string, 'null'], example: SCALE10 }
+        discountCents: { type: integer, format: int64, example: 35312 }
+        taxableAmountCents: { type: integer, format: int64, example: 317808 }
+        taxLabel: { type: string, example: UK VAT }
+        taxRatePercent: { type: number, example: 20 }
+        taxCents: { type: integer, format: int64, example: 63562 }
+        totalDueCents: { type: integer, format: int64, example: 381370 }
+        effectiveCostPer1kCallsUsd: { type: number, example: 1.6225 }
+
+    WebhookSignRequest:
+      type: object
+      required: [eventType, payload]
+      properties:
+        eventType: { type: string, example: invoice.paid }
+        payload: { type: string, example: '{"event":"invoice.paid","total_cents":381370}' }
+        timestampUnix: { type: [integer, 'null'], format: int64, example: 1795779900 }
+        customSecret: { type: [string, 'null'] }
+
+    WebhookSignResponse:
+      type: object
+      required: [tenantId, eventType, endpointUrl, signatureHeader, signatureHex, timestampUnix, verified]
+      properties:
+        tenantId: { type: string, example: org-acme }
+        eventType: { type: string, example: invoice.paid }
+        endpointUrl: { type: string }
+        signatureHeader: { type: string, example: t=1795779900,v1=3c94... }
+        signatureHex: { type: string }
+        timestampUnix: { type: integer, format: int64 }
+        verified: { type: boolean }
+
+    AuditVerifyResponse:
+      type: object
+      required: [tenantId, valid, totalEntries, latestHash, reason, entries]
+      properties:
+        tenantId: { type: string }
+        valid: { type: boolean }
+        totalEntries: { type: integer }
+        brokenAtIndex: { type: [integer, 'null'] }
+        latestHash: { type: string }
+        reason: { type: string }
+        entries:
+          type: array
+          items:
+            type: object
+            properties:
+              seq: { type: integer }
+              id: { type: string }
+              timestampUtc: { type: string, format: date-time }
+              actor: { type: string }
+              role: { type: string }
+              action: { type: string }
+              outcome: { type: string, enum: [allowed, denied] }
+              prevHash: { type: string }
+              hash: { type: string }

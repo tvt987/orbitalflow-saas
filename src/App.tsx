@@ -1,10 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ApiWebhooksView } from './components/ApiWebhooksView';
-import { ArchitectureProofView } from './components/ArchitectureProofView';
-import { BillingUsageView, type OrgBillingState } from './components/BillingUsageView';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { OrgBillingState } from './components/BillingUsageView';
 import { CommandPalette } from './components/CommandPalette';
 import { AlertTriangleIcon, CheckCircleIcon, CloseIcon } from './components/Icons';
-import { RbacAuditView } from './components/RbacAuditView';
 import { Sidebar } from './components/Sidebar';
 import { SprintBoardGanttView } from './components/SprintBoardGanttView';
 import { TopBar } from './components/TopBar';
@@ -26,19 +23,61 @@ import {
   verifyAuditChain,
 } from './engines/auditLedgerEngine';
 import {
+  type MultiTabSyncClient,
+  createMultiTabSyncClient,
+} from './engines/multiTabSyncEngine';
+import {
   type PolicyEvaluation,
   type RbacRole,
   canPerform,
 } from './engines/rbacEngine';
 import type { SprintTask } from './engines/sprintGanttEngine';
+import {
+  type UndoStack,
+  canRedo,
+  canUndo,
+  createUndoStack,
+  getRedoLabel,
+  getUndoLabel,
+  pushSnapshot,
+  redoSnapshot,
+  replacePresentWithoutHistory,
+  undoSnapshot,
+} from './engines/undoStackEngine';
 import type { ScopedApiKeyRecord, WebhookDeliveryRecord } from './engines/webhookCryptoEngine';
 import { type Locale, type ModuleId, TRANSLATIONS } from './i18n/translations';
+
+// Code-split secondary enterprise modules via React.lazy
+const BillingUsageView = React.lazy(() =>
+  import('./components/BillingUsageView').then((m) => ({ default: m.BillingUsageView }))
+);
+const ApiWebhooksView = React.lazy(() =>
+  import('./components/ApiWebhooksView').then((m) => ({ default: m.ApiWebhooksView }))
+);
+const RbacAuditView = React.lazy(() =>
+  import('./components/RbacAuditView').then((m) => ({ default: m.RbacAuditView }))
+);
+const ArchitectureProofView = React.lazy(() =>
+  import('./components/ArchitectureProofView').then((m) => ({ default: m.ArchitectureProofView }))
+);
 
 interface ToastBanner {
   id: number;
   tone: 'denied' | 'info';
   message: string;
 }
+
+const ModuleLoadingFallback: React.FC = () => (
+  <div className="surface-card rounded-xl p-6 space-y-4 animate-pulse" aria-busy="true">
+    <div className="h-5 w-48 rounded" style={{ backgroundColor: 'var(--bg-subtle)' }} />
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {[0, 1, 2, 3].map((idx) => (
+        <div key={idx} className="h-20 rounded-xl" style={{ backgroundColor: 'var(--bg-subtle)' }} />
+      ))}
+    </div>
+    <div className="h-56 rounded-xl" style={{ backgroundColor: 'var(--bg-subtle)' }} />
+  </div>
+);
 
 function buildInitialBillingByOrg(): Record<string, OrgBillingState> {
   const map: Record<string, OrgBillingState> = {};
@@ -57,6 +96,18 @@ function buildInitialBillingByOrg(): Record<string, OrgBillingState> {
   return map;
 }
 
+function buildInitialTaskHistoryByOrg(): Record<string, UndoStack<SprintTask[]>> {
+  const map: Record<string, UndoStack<SprintTask[]>> = {};
+  for (const org of ORGANIZATIONS) {
+    map[org.id] = createUndoStack<SprintTask[]>(
+      INITIAL_TASKS_BY_ORG[org.id] ?? [],
+      40,
+      'Initial sprint snapshot'
+    );
+  }
+  return map;
+}
+
 export const App: React.FC = () => {
   const [locale, setLocale] = useState<Locale>('en');
   const [darkMode, setDarkMode] = useState(false); // Default: Crisp Daylight!
@@ -68,9 +119,10 @@ export const App: React.FC = () => {
   const [activeRole, setActiveRole] = useState<RbacRole>('Owner');
   const [activeModule, setActiveModule] = useState<ModuleId>('sprint');
 
-  const [tasksByOrg, setTasksByOrg] = useState<Record<string, SprintTask[]>>(
-    () => ({ ...INITIAL_TASKS_BY_ORG })
-  );
+  const [taskHistoryByOrg, setTaskHistoryByOrg] = useState<
+    Record<string, UndoStack<SprintTask[]>>
+  >(buildInitialTaskHistoryByOrg);
+
   const [billingByOrg, setBillingByOrg] = useState<Record<string, OrgBillingState>>(
     buildInitialBillingByOrg
   );
@@ -81,11 +133,22 @@ export const App: React.FC = () => {
   );
   const [toast, setToast] = useState<ToastBanner | null>(null);
 
+  // Real-time multi-tab BroadcastChannel state
+  const syncClientRef = useRef<MultiTabSyncClient | null>(null);
+  const [syncSupported, setSyncSupported] = useState(false);
+  const [syncPeerCount, setSyncPeerCount] = useState(0);
+  const [lastSyncPulseAt, setLastSyncPulseAt] = useState(0);
+
   const t = TRANSLATIONS[locale];
   const activeOrg = useMemo(
     () => ORGANIZATIONS.find((o) => o.id === activeOrgId) ?? ORGANIZATIONS[0],
     [activeOrgId]
   );
+
+  const activeTaskStack =
+    taskHistoryByOrg[activeOrg.id] ??
+    createUndoStack<SprintTask[]>(INITIAL_TASKS_BY_ORG[activeOrg.id] ?? [], 40);
+  const activeTasks = activeTaskStack.present.state;
 
   const auditReport = useMemo(() => verifyAuditChain(auditEntries), [auditEntries]);
 
@@ -97,20 +160,42 @@ export const App: React.FC = () => {
     saveAuditLedger(auditEntries);
   }, [auditEntries]);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setPaletteOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
   const showToast = useCallback((tone: 'denied' | 'info', message: string) => {
     setToast({ id: Date.now(), tone, message });
   }, []);
+
+  // Initialize Real-Time BroadcastChannel Multi-Tab Sync
+  useEffect(() => {
+    const client = createMultiTabSyncClient({
+      onPeersChange: (count) => setSyncPeerCount(count),
+      onMessage: (envelope) => {
+        const msg = envelope.payload;
+        setLastSyncPulseAt(Date.now());
+        if (msg.type === 'TASKS_SYNC') {
+          setTaskHistoryByOrg((prev) => {
+            const existing =
+              prev[msg.orgId] ?? createUndoStack<SprintTask[]>(msg.tasks, 40, msg.summary);
+            return {
+              ...prev,
+              [msg.orgId]: replacePresentWithoutHistory(existing, msg.tasks, msg.summary),
+            };
+          });
+          showToast('info', `Multi-Tab Sync: ${msg.summary}`);
+        } else if (msg.type === 'BILLING_SYNC') {
+          setBillingByOrg((prev) => ({ ...prev, [msg.orgId]: msg.billing }));
+          showToast('info', `Multi-Tab Sync: ${msg.summary}`);
+        } else if (msg.type === 'AUDIT_SYNC') {
+          setAuditEntries(msg.entries);
+        }
+      },
+    });
+    syncClientRef.current = client;
+    setSyncSupported(client.supported);
+    return () => {
+      client.close();
+      syncClientRef.current = null;
+    };
+  }, [showToast]);
 
   const recordAudit = useCallback(
     (params: {
@@ -124,8 +209,8 @@ export const App: React.FC = () => {
       outcome: AuditOutcome;
       detail: string;
     }) => {
-      setAuditEntries((prev) =>
-        appendAuditEntry(prev, {
+      setAuditEntries((prev) => {
+        const next = appendAuditEntry(prev, {
           orgId: params.orgId ?? activeOrg.id,
           orgName: params.orgName ?? activeOrg.name,
           actor: params.actor ?? activeOrg.primaryActor,
@@ -135,8 +220,10 @@ export const App: React.FC = () => {
           target: params.target,
           outcome: params.outcome,
           detail: params.detail,
-        })
-      );
+        });
+        syncClientRef.current?.broadcast({ type: 'AUDIT_SYNC', entries: next });
+        return next;
+      });
     },
     [activeOrg, activeRole]
   );
@@ -154,6 +241,143 @@ export const App: React.FC = () => {
     },
     [recordAudit, showToast]
   );
+
+  const handleUndoTasks = useCallback(() => {
+    if (!canPerform(activeRole, 'issue:write')) {
+      handleRbacDenied(
+        {
+          allowed: false,
+          role: activeRole,
+          capability: 'issue:write',
+          reasonCode: 'INSUFFICIENT_ROLE',
+          message: `Role "${activeRole}" lacks "issue:write". Requires Member or higher.`,
+          requiredRoles: ['Member', 'Admin', 'Owner'],
+        },
+        'history:undo'
+      );
+      return;
+    }
+
+    let revertedLabel: string | null = null;
+    let syncedTasks: SprintTask[] | null = null;
+
+    setTaskHistoryByOrg((prev) => {
+      const current = prev[activeOrg.id];
+      if (!current) return prev;
+      const result = undoSnapshot(current);
+      if (!result.changed) return prev;
+      revertedLabel = result.revertedLabel;
+      syncedTasks = result.stack.present.state;
+      return { ...prev, [activeOrg.id]: result.stack };
+    });
+
+    if (revertedLabel && syncedTasks) {
+      const summary = `Undid "${revertedLabel}"`;
+      syncClientRef.current?.broadcast({
+        type: 'TASKS_SYNC',
+        orgId: activeOrg.id,
+        tasks: syncedTasks,
+        summary,
+      });
+      recordAudit({
+        action: 'history.undo',
+        category: 'delivery',
+        target: activeOrg.prefix,
+        outcome: 'allowed',
+        detail: `Reverted sprint board mutation via Ctrl+Z: ${revertedLabel}.`,
+      });
+      showToast('info', `${summary} (Ctrl+Shift+Z to redo)`);
+    }
+  }, [activeOrg.id, activeOrg.prefix, activeRole, handleRbacDenied, recordAudit, showToast]);
+
+  const handleRedoTasks = useCallback(() => {
+    if (!canPerform(activeRole, 'issue:write')) {
+      handleRbacDenied(
+        {
+          allowed: false,
+          role: activeRole,
+          capability: 'issue:write',
+          reasonCode: 'INSUFFICIENT_ROLE',
+          message: `Role "${activeRole}" lacks "issue:write". Requires Member or higher.`,
+          requiredRoles: ['Member', 'Admin', 'Owner'],
+        },
+        'history:redo'
+      );
+      return;
+    }
+
+    let reappliedLabel: string | null = null;
+    let syncedTasks: SprintTask[] | null = null;
+
+    setTaskHistoryByOrg((prev) => {
+      const current = prev[activeOrg.id];
+      if (!current) return prev;
+      const result = redoSnapshot(current);
+      if (!result.changed) return prev;
+      reappliedLabel = result.reappliedLabel;
+      syncedTasks = result.stack.present.state;
+      return { ...prev, [activeOrg.id]: result.stack };
+    });
+
+    if (reappliedLabel && syncedTasks) {
+      const summary = `Redid "${reappliedLabel}"`;
+      syncClientRef.current?.broadcast({
+        type: 'TASKS_SYNC',
+        orgId: activeOrg.id,
+        tasks: syncedTasks,
+        summary,
+      });
+      recordAudit({
+        action: 'history.redo',
+        category: 'delivery',
+        target: activeOrg.prefix,
+        outcome: 'allowed',
+        detail: `Reapplied sprint board mutation via Ctrl+Shift+Z: ${reappliedLabel}.`,
+      });
+      showToast('info', summary);
+    }
+  }, [activeOrg.id, activeOrg.prefix, activeRole, handleRbacDenied, recordAudit, showToast]);
+
+  // Global keyboard shortcuts: Cmd/Ctrl+K (Palette) + Ctrl+Z / Ctrl+Shift+Z (Undo/Redo)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+
+      const key = e.key.toLowerCase();
+      if (key === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+        return;
+      }
+
+      // Never intercept Undo/Redo when editing text inside inputs/textareas/selects
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (activeModule === 'sprint' && key === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          handleRedoTasks();
+        } else {
+          handleUndoTasks();
+        }
+      } else if (activeModule === 'sprint' && key === 'y') {
+        e.preventDefault();
+        handleRedoTasks();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeModule, handleRedoTasks, handleUndoTasks]);
 
   const handleSelectOrg = useCallback(
     (nextOrgId: string) => {
@@ -196,8 +420,29 @@ export const App: React.FC = () => {
   );
 
   const handleTasksChange = useCallback(
-    (nextTasks: SprintTask[], auditAction: string, target: string, detail: string) => {
-      setTasksByOrg((prev) => ({ ...prev, [activeOrg.id]: nextTasks }));
+    (
+      nextTasks: SprintTask[],
+      auditAction: string,
+      target: string,
+      detail: string,
+      historyLabel?: string
+    ) => {
+      const label = historyLabel ?? `${auditAction} (${target})`;
+      setTaskHistoryByOrg((prev) => {
+        const current =
+          prev[activeOrg.id] ??
+          createUndoStack<SprintTask[]>(INITIAL_TASKS_BY_ORG[activeOrg.id] ?? [], 40);
+        return {
+          ...prev,
+          [activeOrg.id]: pushSnapshot(current, nextTasks, label),
+        };
+      });
+      syncClientRef.current?.broadcast({
+        type: 'TASKS_SYNC',
+        orgId: activeOrg.id,
+        tasks: nextTasks,
+        summary: label,
+      });
       recordAudit({
         action: auditAction,
         category: 'delivery',
@@ -212,6 +457,12 @@ export const App: React.FC = () => {
   const handleBillingUpdate = useCallback(
     (nextState: OrgBillingState, action: string, detail: string) => {
       setBillingByOrg((prev) => ({ ...prev, [activeOrg.id]: nextState }));
+      syncClientRef.current?.broadcast({
+        type: 'BILLING_SYNC',
+        orgId: activeOrg.id,
+        billing: nextState,
+        summary: `${activeOrg.prefix} billing updated (${nextState.targetSeats} seats)`,
+      });
       recordAudit({
         action,
         category: 'billing',
@@ -220,7 +471,7 @@ export const App: React.FC = () => {
         detail,
       });
     },
-    [activeOrg.id, activeOrg.invoiceNumber, recordAudit]
+    [activeOrg.id, activeOrg.invoiceNumber, activeOrg.prefix, recordAudit]
   );
 
   const handleApiKeysChange = useCallback(
@@ -321,9 +572,12 @@ export const App: React.FC = () => {
           onToggleDarkMode={() => setDarkMode((d) => !d)}
           onOpenPalette={() => setPaletteOpen(true)}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          syncSupported={syncSupported}
+          syncPeerCount={syncPeerCount}
+          lastSyncPulseAt={lastSyncPulseAt}
         />
 
-        {/* Inline Toast Notification (RBAC Denials / Role Shifts) */}
+        {/* Inline Toast Notification (RBAC Denials / Role Shifts / Undo / Multi-Tab Sync) */}
         {toast && (
           <div className="no-print px-4 sm:px-6 pt-3">
             <div
@@ -359,74 +613,84 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {/* Active Module Workspace */}
+        {/* Active Module Workspace (Code-Split via React.lazy + Suspense) */}
         <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">
           {activeModule === 'sprint' && (
             <SprintBoardGanttView
               t={t}
               org={activeOrg}
               role={activeRole}
-              tasks={tasksByOrg[activeOrg.id] ?? []}
+              tasks={activeTasks}
+              canUndoHistory={canUndo(activeTaskStack)}
+              canRedoHistory={canRedo(activeTaskStack)}
+              undoLabel={getUndoLabel(activeTaskStack)}
+              redoLabel={getRedoLabel(activeTaskStack)}
+              onUndo={handleUndoTasks}
+              onRedo={handleRedoTasks}
               onTasksChange={handleTasksChange}
               onRbacDenied={handleRbacDenied}
             />
           )}
 
-          {activeModule === 'billing' && (
-            <BillingUsageView
-              t={t}
-              org={activeOrg}
-              role={activeRole}
-              billingState={billingByOrg[activeOrg.id]}
-              onUpdateBilling={handleBillingUpdate}
-              onRbacDenied={handleRbacDenied}
-              onExportAuditLog={(action, target, detail) =>
-                recordAudit({
-                  action,
-                  category: 'billing',
-                  target,
-                  outcome: 'allowed',
-                  detail,
-                })
-              }
-            />
-          )}
+          {activeModule !== 'sprint' && (
+            <Suspense fallback={<ModuleLoadingFallback />}>
+              {activeModule === 'billing' && (
+                <BillingUsageView
+                  t={t}
+                  org={activeOrg}
+                  role={activeRole}
+                  billingState={billingByOrg[activeOrg.id]}
+                  onUpdateBilling={handleBillingUpdate}
+                  onRbacDenied={handleRbacDenied}
+                  onExportAuditLog={(action, target, detail) =>
+                    recordAudit({
+                      action,
+                      category: 'billing',
+                      target,
+                      outcome: 'allowed',
+                      detail,
+                    })
+                  }
+                />
+              )}
 
-          {activeModule === 'webhooks' && (
-            <ApiWebhooksView
-              t={t}
-              org={activeOrg}
-              role={activeRole}
-              apiKeys={apiKeys}
-              webhooks={webhooks}
-              onApiKeysChange={handleApiKeysChange}
-              onWebhooksChange={handleWebhooksChange}
-              onRbacDenied={handleRbacDenied}
-            />
-          )}
+              {activeModule === 'webhooks' && (
+                <ApiWebhooksView
+                  t={t}
+                  org={activeOrg}
+                  role={activeRole}
+                  apiKeys={apiKeys}
+                  webhooks={webhooks}
+                  onApiKeysChange={handleApiKeysChange}
+                  onWebhooksChange={handleWebhooksChange}
+                  onRbacDenied={handleRbacDenied}
+                />
+              )}
 
-          {activeModule === 'audit' && (
-            <RbacAuditView
-              t={t}
-              locale={locale}
-              org={activeOrg}
-              role={activeRole}
-              auditEntries={auditEntries}
-              onRbacDenied={handleRbacDenied}
-              onLogAuditAction={(action, target, detail) =>
-                recordAudit({
-                  action,
-                  category: 'governance',
-                  target,
-                  outcome: 'allowed',
-                  detail,
-                })
-              }
-            />
-          )}
+              {activeModule === 'audit' && (
+                <RbacAuditView
+                  t={t}
+                  locale={locale}
+                  org={activeOrg}
+                  role={activeRole}
+                  auditEntries={auditEntries}
+                  onRbacDenied={handleRbacDenied}
+                  onLogAuditAction={(action, target, detail) =>
+                    recordAudit({
+                      action,
+                      category: 'governance',
+                      target,
+                      outcome: 'allowed',
+                      detail,
+                    })
+                  }
+                />
+              )}
 
-          {activeModule === 'architecture' && (
-            <ArchitectureProofView t={t} activeOrg={activeOrg} />
+              {activeModule === 'architecture' && (
+                <ArchitectureProofView t={t} activeOrg={activeOrg} />
+              )}
+            </Suspense>
           )}
         </main>
       </div>
@@ -443,7 +707,7 @@ export const App: React.FC = () => {
         onToggleLocale={() => setLocale((l) => (l === 'en' ? 'vi' : 'en'))}
         onQuickPrintInvoice={() => {
           setActiveModule('billing');
-          setTimeout(() => window.print(), 120);
+          setTimeout(() => window.print(), 180);
         }}
         onQuickExportAudit={handleQuickExportAudit}
       />

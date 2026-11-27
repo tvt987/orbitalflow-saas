@@ -1,9 +1,9 @@
 {
   "name": "orbitalflow-saas",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
-  "description": "Multi-Tenant B2B SaaS Operations, Project Delivery & Usage-Based Billing Platform",
+  "description": "OrbitalFlow Enterprise v2.0 — Full-Stack Multi-Tenant B2B SaaS Operations, CPM Delivery & Usage Billing Platform (.NET 10 + React 19)",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

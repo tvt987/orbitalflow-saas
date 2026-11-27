@@ -9,5 +9,33 @@ export default defineConfig({
     target: 'es2022',
     sourcemap: false,
     outDir: 'dist',
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/react') || id.includes('node_modules/react-dom')) {
+            return 'react-vendor';
+          }
+          if (id.includes('/src/engines/')) {
+            return 'engines';
+          }
+          if (id.includes('/src/components/BillingUsageView')) {
+            return 'module-billing';
+          }
+          if (id.includes('/src/components/ApiWebhooksView')) {
+            return 'module-webhooks';
+          }
+          if (id.includes('/src/components/RbacAuditView')) {
+            return 'module-audit';
+          }
+          if (id.includes('/src/components/ArchitectureProofView')) {
+            return 'module-architecture';
+          }
+          if (id.includes('/src/components/IssueDetailDrawer')) {
+            return 'module-issue-drawer';
+          }
+          return undefined;
+        },
+      },
+    },
   },
 });

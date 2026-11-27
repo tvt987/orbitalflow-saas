@@ -128,6 +128,26 @@ export const INITIAL_TASKS_BY_ORG: Record<string, SprintTask[]> = {
       dependencies: [],
       completedDay: 3,
       tags: ['postgresql', 'rls'],
+      description: `## Objective
+Enforce zero-leakage multi-tenant storage isolation via PostgreSQL \`FORCE ROW LEVEL SECURITY\` across all 14 operational tables.
+
+- Bind \`SET LOCAL app.current_tenant\` inside every PgBouncer transaction block
+- Add covering composite index \`(tenant_id, created_at DESC)\`
+- Verify cross-tenant read/write rejection under automated integration suite
+
+\`\`\`sql
+ALTER TABLE sprint_issues ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sprint_issues FORCE ROW LEVEL SECURITY;
+\`\`\``,
+      comments: [
+        {
+          id: 'cmt_acm_101_1',
+          author: 'T. Van Tinh',
+          role: 'Owner',
+          body: 'Composite covering indexes cut tenant-scoped p99 query latency from 64ms down to 7.8ms under PgBouncer transaction pooling.',
+          createdAtIso: '2026-11-25T14:22:00.000Z',
+        },
+      ],
     },
     {
       id: 'acm-102',
@@ -142,6 +162,19 @@ export const INITIAL_TASKS_BY_ORG: Record<string, SprintTask[]> = {
       dependencies: ['acm-101'],
       completedDay: 6,
       tags: ['redis', 'concurrency'],
+      description: `## Concurrency Contract
+Prevent double-payout races under concurrent retry storms using atomic \`SET NX PX\` fencing tokens and an owner-verified Lua release script.
+
+> All settlement endpoints require an \`Idempotency-Key\` header cached for 24 hours post-commit.`,
+      comments: [
+        {
+          id: 'cmt_acm_102_1',
+          author: 'M. Kovacs',
+          role: 'Admin',
+          body: 'Stress tested with 1,000 duplicate concurrent POSTs — exactly 1 commit executed, 999 served deterministically from cached response.',
+          createdAtIso: '2026-11-26T09:15:00.000Z',
+        },
+      ],
     },
     {
       id: 'acm-103',
@@ -155,6 +188,19 @@ export const INITIAL_TASKS_BY_ORG: Record<string, SprintTask[]> = {
       durationDays: 2,
       dependencies: ['acm-101'],
       tags: ['security', 'crypto'],
+      description: `## Security Requirements
+- Compute RFC 2104 \`HMAC-SHA256\` over \`{unix_timestamp}.{raw_body}\`
+- Enforce constant-time digest comparison via \`CryptographicOperations.FixedTimeEquals\`
+- Reject replayed events outside the **±300 second** tolerance window`,
+      comments: [
+        {
+          id: 'cmt_acm_103_1',
+          author: 'S. Patel',
+          role: 'Member',
+          body: 'Middleware PR ready for review. Verified constant-time compare against malformed hex and stale timestamps.',
+          createdAtIso: '2026-11-27T08:40:00.000Z',
+        },
+      ],
     },
     {
       id: 'acm-104',
@@ -168,6 +214,32 @@ export const INITIAL_TASKS_BY_ORG: Record<string, SprintTask[]> = {
       durationDays: 4,
       dependencies: ['acm-102'],
       tags: ['dotnet', 'billing'],
+      description: `## Architecture Spec
+Aggregate metered API events per tenant in exact integer **USD cents** to eliminate IEEE-754 floating-point drift across billing cycles.
+
+- Tier 1: \`0 - 100,000\` calls included (**$0.00**)
+- Tier 2: \`100,001 - 1,000,000\` calls at \`$0.002/call\`
+- Tier 3: \`1,000,001+\` calls at \`$0.0012/call\`
+
+\`\`\`csharp
+var result = BillingProrationCalculator.CalculateInvoice(request);
+\`\`\``,
+      comments: [
+        {
+          id: 'cmt_acm_104_1',
+          author: 'C. Vance',
+          role: 'Owner',
+          body: 'Please ensure mid-cycle seat proration emits separate unused-time credit and remaining-cycle charge line items.',
+          createdAtIso: '2026-11-27T10:05:00.000Z',
+        },
+        {
+          id: 'cmt_acm_104_2',
+          author: 'T. Van Tinh',
+          role: 'Admin',
+          body: 'Confirmed — both frontend TypeScript engine and .NET 10 BillingProrationCalculator share identical integer-cent rounding.',
+          createdAtIso: '2026-11-27T11:18:00.000Z',
+        },
+      ],
     },
     {
       id: 'acm-105',
@@ -181,6 +253,9 @@ export const INITIAL_TASKS_BY_ORG: Record<string, SprintTask[]> = {
       durationDays: 2,
       dependencies: ['acm-103'],
       tags: ['billing', 'export'],
+      description: `## Deliverable
+Generate A4 print-ready commercial invoices and RFC 4180 formula-safe **UTF-8 BOM** CSV ledgers reconciled against Stripe proration deltas.`,
+      comments: [],
     },
     {
       id: 'acm-106',
@@ -194,6 +269,9 @@ export const INITIAL_TASKS_BY_ORG: Record<string, SprintTask[]> = {
       durationDays: 3,
       dependencies: ['acm-104', 'acm-105'],
       tags: ['sla', 'audit'],
+      description: `## Release Gate
+Validate end-to-end **SHA-256** audit chain continuity under 5,000 RPS load while asserting p99 API latency stays under **45ms**.`,
+      comments: [],
     },
   ],
   'org-nordic': [

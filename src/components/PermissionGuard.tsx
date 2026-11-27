@@ -15,6 +15,9 @@ interface GuardedButtonProps {
   onAllowed: () => void;
   onDenied: (evaluation: PolicyEvaluation, targetName: string) => void;
   className?: string;
+  style?: React.CSSProperties;
+  disabled?: boolean;
+  title?: string;
   children: React.ReactNode;
   testId?: string;
   type?: 'button' | 'submit';
@@ -28,6 +31,9 @@ export const GuardedButton: React.FC<GuardedButtonProps> = ({
   onAllowed,
   onDenied,
   className = '',
+  style,
+  disabled = false,
+  title,
   children,
   testId,
   type = 'button',
@@ -46,6 +52,10 @@ export const GuardedButton: React.FC<GuardedButtonProps> = ({
       onDenied(evaluation, targetName);
       return;
     }
+    if (disabled) {
+      e.preventDefault();
+      return;
+    }
     onAllowed();
   };
 
@@ -54,12 +64,14 @@ export const GuardedButton: React.FC<GuardedButtonProps> = ({
       type={type}
       data-testid={testId}
       data-rbac-allowed={evaluation.allowed ? 'true' : 'false'}
-      aria-disabled={!evaluation.allowed}
-      title={evaluation.allowed ? undefined : evaluation.message}
+      aria-disabled={!evaluation.allowed || disabled}
+      disabled={evaluation.allowed ? disabled : false}
+      title={evaluation.allowed ? title : evaluation.message}
+      style={style}
       onClick={handleClick}
       className={`inline-flex items-center justify-center gap-1.5 transition-colors ${
         evaluation.allowed
-          ? `${className} cursor-pointer`
+          ? `${className} ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`
           : `${className} opacity-55 cursor-not-allowed ring-1 ring-amber-400/50`
       }`}
     >
