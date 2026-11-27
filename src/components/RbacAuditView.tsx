@@ -15,6 +15,7 @@ import {
   type PolicyEvaluation,
   type RbacRole,
   canPerform,
+  getRoleDisplayLabel,
 } from '../engines/rbacEngine';
 import type { Locale, Translations } from '../i18n/translations';
 import { AlertTriangleIcon, CheckCircleIcon, DownloadIcon } from './Icons';
@@ -376,7 +377,7 @@ export const RbacAuditView: React.FC<RbacAuditViewProps> = ({
               color: 'var(--brand-primary)',
             }}
           >
-            Active: {role}
+            Active: {getRoleDisplayLabel(role)}
           </span>
         </div>
 
@@ -404,7 +405,7 @@ export const RbacAuditView: React.FC<RbacAuditViewProps> = ({
                         color: r === role ? 'var(--brand-primary)' : undefined,
                       }}
                     >
-                      {r}
+                      {getRoleDisplayLabel(r)}
                     </th>
                   ))}
               </tr>

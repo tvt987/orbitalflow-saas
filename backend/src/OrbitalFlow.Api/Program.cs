@@ -27,7 +27,7 @@ app.MapGet("/health", () => Results.Ok(new
 {
     status = "healthy",
     service = "OrbitalFlow.Api",
-    version = "2.0.0",
+    version = "3.0.0",
     runtime = ".NET 10",
     timestampUtc = DateTimeOffset.UtcNow
 }))
@@ -212,6 +212,143 @@ tenantsGroup.MapGet("/audit/verify", (string tenantId, HttpContext ctx, InMemory
     });
 })
 .WithName("VerifyTenantAuditChain");
+
+// POST /api/v1/sprints/forecast — Seeded deterministic 500-run Monte Carlo P50/P85/P95 forecast
+app.MapPost("/api/v1/sprints/forecast", (SprintForecastRequest req) =>
+{
+    if (req.RemainingStoryPoints <= 0 || req.RemainingStoryPoints > 10_000)
+    {
+        return Results.BadRequest(new
+        {
+            error = "VALIDATION_FAILED",
+            message = "RemainingStoryPoints must be between 1 and 10000."
+        });
+    }
+
+    if (req.ScopeCreepPercent < 0 || req.ScopeCreepPercent > 100)
+    {
+        return Results.BadRequest(new
+        {
+            error = "VALIDATION_FAILED",
+            message = "ScopeCreepPercent must be between 0 and 100."
+        });
+    }
+
+    if (req.TeamCapacityPercent < -50 || req.TeamCapacityPercent > 100)
+    {
+        return Results.BadRequest(new
+        {
+            error = "VALIDATION_FAILED",
+            message = "TeamCapacityPercent must be between -50 and 100."
+        });
+    }
+
+    var history = req.HistoricalThroughputs is { Count: > 0 }
+        ? req.HistoricalThroughputs
+        : MonteCarloForecastEngine.DefaultHistoricalThroughputs;
+
+    var result = MonteCarloForecastEngine.Simulate(new MonteCarloForecastInput(
+        RemainingStoryPoints: req.RemainingStoryPoints,
+        HistoricalThroughputs: history,
+        ScopeCreepPercent: req.ScopeCreepPercent,
+        TeamCapacityPercent: req.TeamCapacityPercent,
+        Iterations: req.Iterations <= 0 ? 500 : req.Iterations,
+        SprintLengthDays: req.SprintLengthDays <= 0 ? 14 : req.SprintLengthDays,
+        Seed: req.Seed == 0 ? 20261127u : req.Seed,
+        StartDateIso: req.StartDateIso));
+
+    return Results.Ok(result);
+})
+.WithName("RunMonteCarloSprintForecast")
+.WithTags("Sprint Forecasting");
+
+// GET /api/v1/webhooks/dlq — Inspect outgoing webhook & DLQ events
+app.MapGet("/api/v1/webhooks/dlq", (string? tenantId, InMemoryTenantStore store) =>
+{
+    var events = store.ListDlqEvents(tenantId);
+    return Results.Ok(new
+    {
+        count = events.Count,
+        dlqCount = events.Count(e => e.QueueStatus == "dlq"),
+        events
+    });
+})
+.WithName("ListWebhookDlqEvents")
+.WithTags("Webhook DLQ Replay");
+
+// POST /api/v1/webhooks/dlq/{eventId}/replay — RBAC-enforced DLQ replay (Owner/Admin only)
+app.MapPost("/api/v1/webhooks/dlq/{eventId}/replay", (
+    string eventId,
+    HttpContext ctx,
+    InMemoryTenantStore store,
+    WebhookDlqReplayRequest? req) =>
+{
+    var targetEvent = store.GetDlqEvent(eventId);
+    if (targetEvent is null)
+    {
+        return Results.NotFound(new
+        {
+            error = "EVENT_NOT_FOUND",
+            message = $"Webhook DLQ event '{eventId}' does not exist."
+        });
+    }
+
+    var tenant = store.GetTenant(targetEvent.TenantId)!;
+    var headerTenant = ctx.Request.Headers["X-Tenant-Id"].FirstOrDefault();
+    var effectiveTenantId = string.IsNullOrWhiteSpace(headerTenant) ? targetEvent.TenantId : headerTenant;
+    var headerRole = ctx.Request.Headers["X-Role"].FirstOrDefault() ?? "Viewer";
+    var actor = ctx.Request.Headers["X-Actor"].FirstOrDefault() ?? tenant.PrimaryActor;
+
+    var policy = RbacPolicyEvaluator.Evaluate(effectiveTenantId, targetEvent.TenantId, headerRole, "webhook:dlq_replay");
+    if (!policy.Allowed)
+    {
+        store.RecordAudit(
+            targetEvent.TenantId,
+            actor,
+            policy.Role,
+            "rbac.denied.webhook:dlq_replay",
+            "governance",
+            targetEvent.Id,
+            "denied",
+            policy.Message);
+
+        var deniedPayload = new PolicyErrorResponse(
+            Error: "Forbidden",
+            ReasonCode: policy.ReasonCode,
+            Message: policy.Message,
+            RequiredRoles: policy.RequiredRoles);
+
+        return Results.Json(deniedPayload, statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    var (updated, signed, verified) = store.ReplayDlqEvent(
+        targetEvent.Id,
+        actor,
+        policy.Role,
+        req?.TimestampUnix);
+
+    if (updated is null || signed is null)
+    {
+        return Results.NotFound(new { error = "EVENT_NOT_FOUND", message = $"Webhook DLQ event '{eventId}' does not exist." });
+    }
+
+    return Results.Ok(new WebhookDlqReplayResponse(
+        EventId: updated.Id,
+        TenantId: updated.TenantId,
+        Provider: updated.Provider,
+        EventType: updated.EventType,
+        QueueStatus: updated.QueueStatus,
+        HttpStatus: updated.HttpStatus ?? 200,
+        StatusLabel: updated.StatusLabel,
+        SignatureHeader: signed.SignatureHeader,
+        SignatureHex: signed.SignatureHex,
+        TimestampUnix: signed.TimestampUnix,
+        SignatureVerified: verified,
+        AttemptCount: updated.Attempts.Count,
+        ReplayedByRole: policy.Role));
+})
+.WithName("ReplayWebhookDlqEvent")
+.WithTags("Webhook DLQ Replay");
 
 app.Run();
 

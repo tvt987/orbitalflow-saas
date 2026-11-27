@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { OrganizationProfile } from '../data/seedData';
-import { ROLE_HIERARCHY, type RbacRole } from '../engines/rbacEngine';
+import { ROLE_HIERARCHY, type RbacRole, getRoleDisplayLabel } from '../engines/rbacEngine';
 import type { ModuleId, Translations } from '../i18n/translations';
 import { CloseIcon, SearchIcon } from './Icons';
 
@@ -26,7 +26,7 @@ interface CommandPaletteProps {
   onQuickExportAudit: () => void;
 }
 
-const MODULES: ModuleId[] = ['sprint', 'billing', 'webhooks', 'audit', 'architecture'];
+const MODULES: ModuleId[] = ['sprint', 'forecast', 'billing', 'dlq', 'webhooks', 'audit', 'architecture'];
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
   open,
@@ -66,7 +66,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         .map((role) => ({
           id: `role-${role}`,
           section: t.palette.sections.roles,
-          label: `Role: ${role}`,
+          label: `Role: ${getRoleDisplayLabel(role)}`,
           hint: t.roles[role],
           onSelect: () => onSelectRole(role),
         })),

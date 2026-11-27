@@ -207,3 +207,31 @@ export const BroadcastIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) =>
     <path d="M4.93 19.07a10 10 0 0 1 0-14.14" />
   </svg>
 );
+
+export const TrendingChartIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <line x1="3" y1="20" x2="21" y2="20" />
+    <rect x="4.5" y="13" width="3" height="7" rx="0.6" />
+    <rect x="9.5" y="9" width="3" height="11" rx="0.6" />
+    <rect x="14.5" y="11" width="3" height="9" rx="0.6" />
+    <polyline points="4 10 10 5 15 7 20 3" />
+  </svg>
+);
+
+export const DlqQueueIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <rect x="3" y="4" width="18" height="5" rx="1.2" />
+    <rect x="3" y="11" width="12" height="4.5" rx="1.2" />
+    <path d="M3 18.5h9" />
+    <path d="M18.5 12v6" />
+    <polyline points="16 15.5 18.5 18 21 15.5" />
+  </svg>
+);
+
+export const ShieldUserIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M12 22s7-3.6 7-9.5V5.5L12 3 5 5.5v7C5 18.4 12 22 12 22z" />
+    <circle cx="12" cy="10" r="2.2" />
+    <path d="M8.8 15.5c.8-1.4 2-2.1 3.2-2.1s2.4.7 3.2 2.1" />
+  </svg>
+);

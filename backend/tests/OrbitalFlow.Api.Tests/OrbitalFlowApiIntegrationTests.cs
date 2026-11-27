@@ -45,7 +45,7 @@ public sealed class OrbitalFlowApiIntegrationTests : IClassFixture<WebApplicatio
 
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("healthy", doc.RootElement.GetProperty("status").GetString());
-        Assert.Equal("2.0.0", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("3.0.0", doc.RootElement.GetProperty("version").GetString());
         Assert.Equal(".NET 10", doc.RootElement.GetProperty("runtime").GetString());
     }
 
@@ -64,6 +64,8 @@ public sealed class OrbitalFlowApiIntegrationTests : IClassFixture<WebApplicatio
         Assert.True(paths.TryGetProperty("/api/v1/tenants/{tenantId}/billing/prorate", out _));
         Assert.True(paths.TryGetProperty("/api/v1/tenants/{tenantId}/webhooks/sign", out _));
         Assert.True(paths.TryGetProperty("/api/v1/tenants/{tenantId}/audit/verify", out _));
+        Assert.True(paths.TryGetProperty("/api/v1/sprints/forecast", out _));
+        Assert.True(paths.TryGetProperty("/api/v1/webhooks/dlq/{eventId}/replay", out _));
     }
 
     [Fact]
@@ -401,5 +403,284 @@ public sealed class OrbitalFlowApiIntegrationTests : IClassFixture<WebApplicatio
         var mismatch = RbacPolicyEvaluator.Evaluate("org-pacific", "org-acme", "Owner", "issue:read");
         Assert.False(mismatch.Allowed);
         Assert.Equal("TENANT_MISMATCH", mismatch.ReasonCode);
+    }
+
+    // --- v3.0 Monte Carlo Sprint Delivery Forecast & Webhook DLQ Replay Tests ---
+
+    [Fact]
+    public async Task SprintForecastEndpoint_ReturnsDeterministic500RunP50P85P95AndHistogram()
+    {
+        using var client = _factory.CreateClient();
+        var reqBody = new SprintForecastRequest(
+            RemainingStoryPoints: 135,
+            HistoricalThroughputs: [21, 24, 27, 23, 29, 25, 31, 22, 26, 28],
+            ScopeCreepPercent: 10,
+            TeamCapacityPercent: 0,
+            Iterations: 500,
+            SprintLengthDays: 14,
+            Seed: 20261127,
+            StartDateIso: "2026-11-30");
+
+        var res = await client.PostAsJsonAsync("/api/v1/sprints/forecast", reqBody);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+
+        var result = await res.Content.ReadFromJsonAsync<MonteCarloForecastResult>();
+        Assert.NotNull(result);
+        Assert.Equal(500, result.Iterations);
+        Assert.Equal(20261127u, result.Seed);
+        Assert.Equal(149, result.EffectiveStoryPoints);
+        Assert.True(result.MinSprints <= result.P50.Sprints);
+        Assert.True(result.P50.Sprints <= result.P85.Sprints);
+        Assert.True(result.P85.Sprints <= result.P95.Sprints);
+        Assert.True(result.P95.Sprints <= result.MaxSprints);
+        Assert.Equal(500, result.Histogram.Sum(b => b.Count));
+        Assert.Equal(100.0, result.Histogram[^1].CumulativeProbabilityPercent);
+    }
+
+    [Fact]
+    public async Task SprintForecastEndpoint_IdenticalSeedProducesBitIdenticalResults()
+    {
+        using var client = _factory.CreateClient();
+        var reqBody = new SprintForecastRequest(
+            RemainingStoryPoints: 140,
+            ScopeCreepPercent: 15,
+            TeamCapacityPercent: -10,
+            Iterations: 500,
+            Seed: 88442211,
+            StartDateIso: "2026-11-30");
+
+        var res1 = await client.PostAsJsonAsync("/api/v1/sprints/forecast", reqBody);
+        var res2 = await client.PostAsJsonAsync("/api/v1/sprints/forecast", reqBody);
+
+        var f1 = await res1.Content.ReadFromJsonAsync<MonteCarloForecastResult>();
+        var f2 = await res2.Content.ReadFromJsonAsync<MonteCarloForecastResult>();
+        Assert.NotNull(f1);
+        Assert.NotNull(f2);
+        Assert.Equal(f1.P50, f2.P50);
+        Assert.Equal(f1.P85, f2.P85);
+        Assert.Equal(f1.P95, f2.P95);
+        Assert.Equal(f1.Histogram.Count, f2.Histogram.Count);
+    }
+
+    [Fact]
+    public async Task SprintForecastEndpoint_HigherScopeCreepStrictlyIncreasesForecastDuration()
+    {
+        using var client = _factory.CreateClient();
+        var baselineReq = new SprintForecastRequest(135, ScopeCreepPercent: 0, TeamCapacityPercent: 0, Seed: 20261127);
+        var creptReq = new SprintForecastRequest(135, ScopeCreepPercent: 40, TeamCapacityPercent: 0, Seed: 20261127);
+
+        var baseResult = await (await client.PostAsJsonAsync("/api/v1/sprints/forecast", baselineReq))
+            .Content.ReadFromJsonAsync<MonteCarloForecastResult>();
+        var creptResult = await (await client.PostAsJsonAsync("/api/v1/sprints/forecast", creptReq))
+            .Content.ReadFromJsonAsync<MonteCarloForecastResult>();
+
+        Assert.NotNull(baseResult);
+        Assert.NotNull(creptResult);
+        Assert.True(creptResult.EffectiveStoryPoints > baseResult.EffectiveStoryPoints);
+        Assert.True(creptResult.P50.Sprints > baseResult.P50.Sprints);
+        Assert.True(creptResult.P85.Days > baseResult.P85.Days);
+        Assert.True(creptResult.P95.Days > baseResult.P95.Days);
+    }
+
+    [Fact]
+    public async Task SprintForecastEndpoint_HigherTeamCapacityStrictlyReducesForecastDuration()
+    {
+        using var client = _factory.CreateClient();
+        var slowReq = new SprintForecastRequest(135, ScopeCreepPercent: 0, TeamCapacityPercent: -20, Seed: 20261127);
+        var fastReq = new SprintForecastRequest(135, ScopeCreepPercent: 0, TeamCapacityPercent: 30, Seed: 20261127);
+
+        var slowResult = await (await client.PostAsJsonAsync("/api/v1/sprints/forecast", slowReq))
+            .Content.ReadFromJsonAsync<MonteCarloForecastResult>();
+        var fastResult = await (await client.PostAsJsonAsync("/api/v1/sprints/forecast", fastReq))
+            .Content.ReadFromJsonAsync<MonteCarloForecastResult>();
+
+        Assert.NotNull(slowResult);
+        Assert.NotNull(fastResult);
+        Assert.True(fastResult.EffectiveMeanVelocity > slowResult.EffectiveMeanVelocity);
+        Assert.True(fastResult.P50.Days < slowResult.P50.Days);
+        Assert.True(fastResult.P85.Days < slowResult.P85.Days);
+        Assert.True(fastResult.P95.Days < slowResult.P95.Days);
+    }
+
+    [Fact]
+    public async Task SprintForecastEndpoint_RejectsInvalidStoryPointsOrOutOfRangeSlidersWith400()
+    {
+        using var client = _factory.CreateClient();
+        var badPoints = await client.PostAsJsonAsync("/api/v1/sprints/forecast", new SprintForecastRequest(0));
+        Assert.Equal(HttpStatusCode.BadRequest, badPoints.StatusCode);
+
+        var badScope = await client.PostAsJsonAsync("/api/v1/sprints/forecast", new SprintForecastRequest(100, ScopeCreepPercent: 150));
+        Assert.Equal(HttpStatusCode.BadRequest, badScope.StatusCode);
+
+        var badCap = await client.PostAsJsonAsync("/api/v1/sprints/forecast", new SprintForecastRequest(100, TeamCapacityPercent: -80));
+        Assert.Equal(HttpStatusCode.BadRequest, badCap.StatusCode);
+    }
+
+    [Fact]
+    public async Task WebhookDlqListEndpoint_ReturnsSeededStripeSlackGitHubDeliveries()
+    {
+        using var client = _factory.CreateClient();
+        var res = await client.GetAsync("/api/v1/webhooks/dlq?tenantId=org-acme");
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+        Assert.True(doc.RootElement.GetProperty("count").GetInt32() >= 4);
+        Assert.True(doc.RootElement.GetProperty("dlqCount").GetInt32() >= 3);
+    }
+
+    [Fact]
+    public async Task WebhookDlqReplayEndpoint_OwnerReplaysFailedEventWithFreshVerifiedHmacSignature()
+    {
+        using var factory = new WebApplicationFactory<Program>();
+        using var client = factory.CreateClient();
+        const long replayTs = 1795795000;
+
+        using var req = WithTenantHeaders(
+            HttpMethod.Post,
+            "/api/v1/webhooks/dlq/dlq_str_9101/replay",
+            "org-acme",
+            "Owner",
+            new WebhookDlqReplayRequest(replayTs));
+
+        var res = await client.SendAsync(req);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+
+        var body = await res.Content.ReadFromJsonAsync<WebhookDlqReplayResponse>();
+        Assert.NotNull(body);
+        Assert.Equal("dlq_str_9101", body.EventId);
+        Assert.Equal("stripe", body.Provider);
+        Assert.Equal("replayed", body.QueueStatus);
+        Assert.Equal(200, body.HttpStatus);
+        Assert.Equal("200 OK", body.StatusLabel);
+        Assert.True(body.SignatureVerified);
+        Assert.Equal(replayTs, body.TimestampUnix);
+        Assert.Equal(64, body.SignatureHex.Length);
+        Assert.StartsWith($"t={replayTs},v1=", body.SignatureHeader);
+        Assert.Equal(4, body.AttemptCount);
+    }
+
+    [Fact]
+    public async Task WebhookDlqReplayEndpoint_AdminReplaysTimeoutGitHubEventAndLogsAuditAllowed()
+    {
+        using var factory = new WebApplicationFactory<Program>();
+        using var client = factory.CreateClient();
+
+        using var req = WithTenantHeaders(
+            HttpMethod.Post,
+            "/api/v1/webhooks/dlq/dlq_ghb_9103/replay",
+            "org-acme",
+            "Admin",
+            new WebhookDlqReplayRequest(1795795200));
+
+        var res = await client.SendAsync(req);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+
+        var body = await res.Content.ReadFromJsonAsync<WebhookDlqReplayResponse>();
+        Assert.NotNull(body);
+        Assert.Equal("github", body.Provider);
+        Assert.Equal("replayed", body.QueueStatus);
+        Assert.Equal("Admin", body.ReplayedByRole);
+        Assert.True(body.SignatureVerified);
+
+        using var auditReq = WithTenantHeaders(HttpMethod.Get, "/api/v1/tenants/org-acme/audit/verify", "org-acme", "Viewer");
+        var auditRes = await client.SendAsync(auditReq);
+        using var auditDoc = JsonDocument.Parse(await auditRes.Content.ReadAsStringAsync());
+        Assert.True(auditDoc.RootElement.GetProperty("valid").GetBoolean());
+        var entries = auditDoc.RootElement.GetProperty("entries");
+        var last = entries[entries.GetArrayLength() - 1];
+        Assert.Equal("webhook.dlq_replayed", last.GetProperty("action").GetString());
+        Assert.Equal("allowed", last.GetProperty("outcome").GetString());
+    }
+
+    [Fact]
+    public async Task WebhookDlqReplayEndpoint_BlocksViewerAndBillingViewerWith403AndLogsDeniedAudit()
+    {
+        using var factory = new WebApplicationFactory<Program>();
+        using var client = factory.CreateClient();
+
+        foreach (var viewerRole in new[] { "Viewer", "Billing Viewer" })
+        {
+            using var req = WithTenantHeaders(
+                HttpMethod.Post,
+                "/api/v1/webhooks/dlq/dlq_str_9101/replay",
+                "org-acme",
+                viewerRole,
+                new WebhookDlqReplayRequest(1795795300));
+
+            var res = await client.SendAsync(req);
+            Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+
+            var err = await res.Content.ReadFromJsonAsync<PolicyErrorResponse>();
+            Assert.NotNull(err);
+            Assert.Equal("INSUFFICIENT_ROLE", err.ReasonCode);
+            Assert.Equal(["Admin", "Owner"], err.RequiredRoles);
+        }
+
+        using var auditReq = WithTenantHeaders(HttpMethod.Get, "/api/v1/tenants/org-acme/audit/verify", "org-acme", "Viewer");
+        var auditRes = await client.SendAsync(auditReq);
+        using var auditDoc = JsonDocument.Parse(await auditRes.Content.ReadAsStringAsync());
+        Assert.True(auditDoc.RootElement.GetProperty("valid").GetBoolean());
+        var entries = auditDoc.RootElement.GetProperty("entries");
+        var last = entries[entries.GetArrayLength() - 1];
+        Assert.Equal("rbac.denied.webhook:dlq_replay", last.GetProperty("action").GetString());
+        Assert.Equal("denied", last.GetProperty("outcome").GetString());
+    }
+
+    [Fact]
+    public async Task WebhookDlqReplayEndpoint_BlocksEngineerAndMemberWith403Forbidden()
+    {
+        using var client = _factory.CreateClient();
+
+        foreach (var engRole in new[] { "Engineer", "Member" })
+        {
+            using var req = WithTenantHeaders(
+                HttpMethod.Post,
+                "/api/v1/webhooks/dlq/dlq_slk_9102/replay",
+                "org-acme",
+                engRole,
+                new WebhookDlqReplayRequest(1795795400));
+
+            var res = await client.SendAsync(req);
+            Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+
+            var err = await res.Content.ReadFromJsonAsync<PolicyErrorResponse>();
+            Assert.NotNull(err);
+            Assert.Equal("INSUFFICIENT_ROLE", err.ReasonCode);
+            Assert.Equal(["Admin", "Owner"], err.RequiredRoles);
+        }
+    }
+
+    [Fact]
+    public async Task WebhookDlqReplayEndpoint_Returns404ForUnknownEventId()
+    {
+        using var client = _factory.CreateClient();
+        using var req = WithTenantHeaders(
+            HttpMethod.Post,
+            "/api/v1/webhooks/dlq/dlq_does_not_exist/replay",
+            "org-acme",
+            "Owner",
+            new WebhookDlqReplayRequest());
+
+        var res = await client.SendAsync(req);
+        Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task WebhookDlqReplayEndpoint_RejectsCrossTenantHeaderMismatchWith403()
+    {
+        using var client = _factory.CreateClient();
+        using var req = WithTenantHeaders(
+            HttpMethod.Post,
+            "/api/v1/webhooks/dlq/dlq_str_9101/replay",
+            "org-nordic",
+            "Owner",
+            new WebhookDlqReplayRequest());
+
+        var res = await client.SendAsync(req);
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+
+        var err = await res.Content.ReadFromJsonAsync<PolicyErrorResponse>();
+        Assert.NotNull(err);
+        Assert.Equal("TENANT_MISMATCH", err.ReasonCode);
     }
 }

@@ -11,6 +11,7 @@ public sealed class InMemoryTenantStore
     private readonly ConcurrentDictionary<string, Tenant> _tenants = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, List<SprintIssue>> _issuesByTenant = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, List<AuditEntry>> _auditByTenant = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, WebhookDlqEvent> _dlqEvents = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, object> _locks = new(StringComparer.OrdinalIgnoreCase);
 
     public InMemoryTenantStore()
@@ -132,6 +133,85 @@ public sealed class InMemoryTenantStore
             var chain = _auditByTenant.GetOrAdd(tenantId, _ => []);
             var snapshot = chain.ToList();
             return (AuditHashChainLedger.Verify(snapshot), snapshot);
+        }
+    }
+
+    public WebhookDlqEvent? GetDlqEvent(string eventId) =>
+        _dlqEvents.TryGetValue(eventId, out var ev) ? ev : null;
+
+    public IReadOnlyList<WebhookDlqEvent> ListDlqEvents(string? tenantId = null)
+    {
+        var query = _dlqEvents.Values.AsEnumerable();
+        if (!string.IsNullOrWhiteSpace(tenantId))
+        {
+            query = query.Where(e => string.Equals(e.TenantId, tenantId.Trim(), StringComparison.OrdinalIgnoreCase));
+        }
+        return query.OrderBy(e => e.Id, StringComparer.Ordinal).ToList();
+    }
+
+    public (WebhookDlqEvent? Updated, SignedWebhookResult? Signed, bool Verified) ReplayDlqEvent(
+        string eventId,
+        string actor,
+        string role,
+        long? timestampUnix = null)
+    {
+        if (!_dlqEvents.TryGetValue(eventId, out var existing))
+        {
+            return (null, null, false);
+        }
+
+        var gate = GetLock(existing.TenantId);
+        lock (gate)
+        {
+            if (!_dlqEvents.TryGetValue(eventId, out var current))
+            {
+                return (null, null, false);
+            }
+
+            var ts = timestampUnix ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var signed = WebhookSigner.Sign(current.SigningSecret, current.PayloadJson, ts);
+            var verify = WebhookSigner.Verify(current.SigningSecret, current.PayloadJson, signed.SignatureHeader, ts);
+            var nowIso = DateTimeOffset.FromUnixTimeSeconds(ts).ToString("O");
+            var nextAttemptNum = current.Attempts.Count + 1;
+
+            var replayAttempt = new WebhookDlqAttempt(
+                Attempt: nextAttemptNum,
+                TimestampUtc: nowIso,
+                Outcome: "200_ok",
+                HttpStatus: 200,
+                StatusLabel: "200 OK",
+                LatencyMs: 36,
+                BackoffDelayMs: 0,
+                SignatureHeader: signed.SignatureHeader,
+                ResponseSnippet: $"{{\"received\":true,\"replayed\":true,\"attempt\":{nextAttemptNum},\"verified_hmac\":true}}");
+
+            var updated = current with
+            {
+                QueueStatus = "replayed",
+                LatestOutcome = "200_ok",
+                HttpStatus = 200,
+                StatusLabel = "200 OK",
+                SignatureHeader = signed.SignatureHeader,
+                SignatureTimestampUnix = ts,
+                SignatureVerified = verify.Valid,
+                LastAttemptAtUtc = nowIso,
+                FailureReason = null,
+                Attempts = [.. current.Attempts, replayAttempt]
+            };
+
+            _dlqEvents[current.Id] = updated;
+
+            AppendAuditInternal(
+                current.TenantId,
+                actor,
+                role,
+                "webhook.dlq_replayed",
+                "security",
+                current.Id,
+                "allowed",
+                $"Replayed {current.Provider.ToUpperInvariant()} DLQ event {current.EventType} ({current.Id}) -> HTTP 200 OK with fresh HMAC-SHA256 signature (t={ts}).");
+
+            return (updated, signed, verify.Valid);
         }
     }
 
@@ -266,5 +346,151 @@ public sealed class InMemoryTenantStore
 
             _auditByTenant[tenant.Id] = chain;
         }
+
+        // Seed realistic Stripe / Slack / GitHub outgoing webhook & DLQ events
+        SeedDlqEvent(
+            id: "dlq_str_9101",
+            tenant: acme,
+            provider: "stripe",
+            eventType: "invoice.payment_failed",
+            endpointUrl: "https://hooks.acmefintech.co.uk/v2/stripe-billing",
+            payloadJson: "{\"id\":\"evt_stripe_9101\",\"provider\":\"stripe\",\"tenant_id\":\"org-acme\",\"type\":\"invoice.payment_failed\",\"amount_due_cents\":381370}",
+            outcome: "502_bad_gateway",
+            httpStatus: 502,
+            statusLabel: "502 Bad Gateway",
+            latencyMs: 1184,
+            timestampUnix: 1795780100,
+            failureReason: "Exhausted 4 retries: upstream nginx ingress returned HTTP 502 Bad Gateway.");
+
+        SeedDlqEvent(
+            id: "dlq_slk_9102",
+            tenant: acme,
+            provider: "slack",
+            eventType: "incident.sla_breach_alert",
+            endpointUrl: "https://hooks.slack.com/services/T04ACM/B09OPS/orbital-sla",
+            payloadJson: "{\"id\":\"evt_slack_9102\",\"provider\":\"slack\",\"tenant_id\":\"org-acme\",\"channel\":\"#sre-critical-alerts\",\"severity\":\"P1\"}",
+            outcome: "429_rate_limited",
+            httpStatus: 429,
+            statusLabel: "429 Rate Limited",
+            latencyMs: 74,
+            timestampUnix: 1795780420,
+            failureReason: "Slack workspace burst limit triggered HTTP 429 Rate Limited.");
+
+        SeedDlqEvent(
+            id: "dlq_ghb_9103",
+            tenant: acme,
+            provider: "github",
+            eventType: "deployment_status.production",
+            endpointUrl: "https://api.github.com/repos/acme-fintech/ledger-core/dispatches",
+            payloadJson: "{\"id\":\"evt_github_9103\",\"provider\":\"github\",\"tenant_id\":\"org-acme\",\"repository\":\"acme-fintech/ledger-core\",\"state\":\"success\"}",
+            outcome: "timeout",
+            httpStatus: null,
+            statusLabel: "TIMEOUT",
+            latencyMs: 5000,
+            timestampUnix: 1795780800,
+            failureReason: "Upstream socket timed out after 5,000ms SLA deadline.");
+
+        SeedDlqEvent(
+            id: "dlq_str_9104",
+            tenant: acme,
+            provider: "stripe",
+            eventType: "customer.subscription.prorated",
+            endpointUrl: "https://hooks.acmefintech.co.uk/v2/stripe-billing",
+            payloadJson: "{\"id\":\"evt_stripe_9104\",\"provider\":\"stripe\",\"tenant_id\":\"org-acme\",\"seats_before\":18,\"seats_after\":24,\"net_proration_cents\":16520}",
+            outcome: "200_ok",
+            httpStatus: 200,
+            statusLabel: "200 OK",
+            latencyMs: 39,
+            timestampUnix: 1795781100,
+            failureReason: null);
+
+        SeedDlqEvent(
+            id: "dlq_str_9201",
+            tenant: nordic,
+            provider: "stripe",
+            eventType: "invoice.finalized",
+            endpointUrl: "https://ingress.nordichealth.se/webhooks/stripe",
+            payloadJson: "{\"id\":\"evt_stripe_9201\",\"provider\":\"stripe\",\"tenant_id\":\"org-nordic\",\"invoice_number\":\"INV-NHO-2026-089\",\"eu_vat_percent\":25}",
+            outcome: "502_bad_gateway",
+            httpStatus: 502,
+            statusLabel: "502 Bad Gateway",
+            latencyMs: 1210,
+            timestampUnix: 1795780200,
+            failureReason: "Stockholm FHIR proxy returned HTTP 502 Bad Gateway.");
+
+        SeedDlqEvent(
+            id: "dlq_ghb_9301",
+            tenant: pacific,
+            provider: "github",
+            eventType: "release.published",
+            endpointUrl: "https://erp.pacificretail.sg/api/webhooks/github-deploy",
+            payloadJson: "{\"id\":\"evt_github_9301\",\"provider\":\"github\",\"tenant_id\":\"org-pacific\",\"tag\":\"v3.0.0-pos-sync\",\"stores_targeted\":712}",
+            outcome: "timeout",
+            httpStatus: null,
+            statusLabel: "TIMEOUT",
+            latencyMs: 5000,
+            timestampUnix: 1795780600,
+            failureReason: "Singapore POS cluster ingress timed out during peak traffic.");
+    }
+
+    private void SeedDlqEvent(
+        string id,
+        Tenant tenant,
+        string provider,
+        string eventType,
+        string endpointUrl,
+        string payloadJson,
+        string outcome,
+        int? httpStatus,
+        string statusLabel,
+        int latencyMs,
+        long timestampUnix,
+        string? failureReason)
+    {
+        var isDelivered = outcome == "200_ok";
+        var attemptCount = isDelivered ? 1 : 3;
+        var attempts = new List<WebhookDlqAttempt>(attemptCount);
+        var currentTs = timestampUnix;
+        SignedWebhookResult latestSigned = WebhookSigner.Sign(tenant.WebhookSigningSecret, payloadJson, currentTs);
+
+        for (var i = 0; i < attemptCount; i++)
+        {
+            var backoffMs = i == 0 ? 0 : 1000 * (1 << (i - 1));
+            currentTs += backoffMs / 1000;
+            latestSigned = WebhookSigner.Sign(tenant.WebhookSigningSecret, payloadJson, currentTs);
+            var iso = DateTimeOffset.FromUnixTimeSeconds(currentTs).ToString("O");
+            attempts.Add(new WebhookDlqAttempt(
+                Attempt: i + 1,
+                TimestampUtc: iso,
+                Outcome: outcome,
+                HttpStatus: httpStatus,
+                StatusLabel: statusLabel,
+                LatencyMs: latencyMs + i * 11,
+                BackoffDelayMs: backoffMs,
+                SignatureHeader: latestSigned.SignatureHeader,
+                ResponseSnippet: isDelivered
+                    ? "{\"received\":true,\"idempotent\":true}"
+                    : failureReason ?? "Delivery failed"));
+        }
+
+        _dlqEvents[id] = new WebhookDlqEvent(
+            Id: id,
+            TenantId: tenant.Id,
+            Provider: provider,
+            EventType: eventType,
+            EndpointUrl: endpointUrl,
+            SigningSecret: tenant.WebhookSigningSecret,
+            PayloadJson: payloadJson,
+            QueueStatus: isDelivered ? "delivered" : "dlq",
+            LatestOutcome: outcome,
+            HttpStatus: httpStatus,
+            StatusLabel: statusLabel,
+            SignatureHeader: latestSigned.SignatureHeader,
+            SignatureTimestampUnix: currentTs,
+            SignatureVerified: true,
+            CreatedAtUtc: attempts[0].TimestampUtc,
+            LastAttemptAtUtc: attempts[^1].TimestampUtc,
+            Attempts: attempts,
+            FailureReason: failureReason);
     }
 }

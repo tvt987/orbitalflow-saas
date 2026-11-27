@@ -4,6 +4,7 @@ import {
   ROLE_HIERARCHY,
   type RbacRole,
   countRoleCapabilities,
+  getRoleDisplayLabel,
 } from '../engines/rbacEngine';
 import type { ModuleId, Translations } from '../i18n/translations';
 import {
@@ -12,10 +13,12 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   CloseIcon,
+  DlqQueueIcon,
   KanbanIcon,
   LockIcon,
   ServerArchIcon,
   ShieldAuditIcon,
+  TrendingChartIcon,
   WebhookKeyIcon,
 } from './Icons';
 
@@ -34,17 +37,28 @@ interface SidebarProps {
   onCloseMobile: () => void;
   auditValid: boolean;
   auditCount: number;
+  dlqPendingCount: number;
 }
 
 const MODULE_ICONS: Record<ModuleId, React.FC<{ className?: string }>> = {
   sprint: KanbanIcon,
+  forecast: TrendingChartIcon,
   billing: BillingIcon,
+  dlq: DlqQueueIcon,
   webhooks: WebhookKeyIcon,
   audit: ShieldAuditIcon,
   architecture: ServerArchIcon,
 };
 
-const MODULE_LIST: ModuleId[] = ['sprint', 'billing', 'webhooks', 'audit', 'architecture'];
+const MODULE_LIST: ModuleId[] = [
+  'sprint',
+  'forecast',
+  'billing',
+  'dlq',
+  'webhooks',
+  'audit',
+  'architecture',
+];
 
 export const Sidebar: React.FC<SidebarProps> = ({
   t,
@@ -61,6 +75,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
   auditValid,
   auditCount,
+  dlqPendingCount,
 }) => {
   const capSummary = countRoleCapabilities(activeRole);
 
@@ -84,7 +99,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     color: 'var(--brand-primary)',
                   }}
                 >
-                  v2.0
+                  v3.0
                 </span>
               </div>
               <p className="text-[11px] truncate" style={{ color: 'var(--ink-muted)' }}>
@@ -227,8 +242,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           : '1px solid var(--border-hairline)',
                       }}
                     >
-                      {isViewer && <LockIcon className="w-3 h-3" />}
-                      {role}
+                      {isViewer && <LockIcon className="w-3 h-3 shrink-0" />}
+                      <span className="truncate">{getRoleDisplayLabel(role)}</span>
                     </button>
                   );
                 })}
@@ -281,7 +296,34 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <Icon className="w-4 h-4 shrink-0" />
               {!isCompact && (
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs leading-tight truncate">{t.nav[mod].title}</div>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs leading-tight truncate">{t.nav[mod].title}</span>
+                    {mod === 'dlq' && (
+                      <span
+                        data-testid="sidebar-dlq-badge"
+                        className="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold shrink-0"
+                        style={{
+                          backgroundColor:
+                            dlqPendingCount > 0 ? 'var(--danger-bg)' : 'var(--emerald-bg)',
+                          color:
+                            dlqPendingCount > 0 ? 'var(--danger-fg)' : 'var(--emerald-fg)',
+                        }}
+                      >
+                        {dlqPendingCount}
+                      </span>
+                    )}
+                    {mod === 'forecast' && (
+                      <span
+                        className="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-semibold shrink-0"
+                        style={{
+                          backgroundColor: 'var(--brand-tint)',
+                          color: 'var(--brand-primary)',
+                        }}
+                      >
+                        500x
+                      </span>
+                    )}
+                  </div>
                   <div
                     className="text-[10.5px] leading-tight truncate mt-0.5 font-normal"
                     style={{ color: 'var(--ink-muted)' }}

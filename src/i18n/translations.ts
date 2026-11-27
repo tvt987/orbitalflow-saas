@@ -1,11 +1,12 @@
 export type Locale = 'en' | 'vi';
 
-export type ModuleId = 'sprint' | 'billing' | 'webhooks' | 'audit' | 'architecture';
+export type ModuleId = 'sprint' | 'forecast' | 'billing' | 'dlq' | 'webhooks' | 'audit' | 'architecture';
 
 export interface Translations {
   appTagline: string;
   organization: string;
   rbacRole: string;
+  roleSandboxLabel: string;
   roleModeActive: string;
   readOnlyLocked: string;
   collapseSidebar: string;
@@ -207,6 +208,52 @@ export interface Translations {
       exportAudit: string;
     };
   };
+  forecast: {
+    title: string;
+    subtitle: string;
+    scopeCreepLabel: string;
+    teamCapacityLabel: string;
+    remainingBacklog: string;
+    effectiveBacklog: string;
+    p50Title: string;
+    p85Title: string;
+    p95Title: string;
+    histogramTitle: string;
+    histogramSubtitle: string;
+    probabilityAxis: string;
+    cumulativeAxis: string;
+    historicalTitle: string;
+    resetSliders: string;
+    seedLabel: string;
+    apiBridgeTitle: string;
+    sprintsUnit: string;
+    daysUnit: string;
+    boardSyncNote: string;
+  };
+  dlq: {
+    title: string;
+    subtitle: string;
+    replayAllBtn: string;
+    replaySingleBtn: string;
+    allProviders: string;
+    allStatuses: string;
+    statusDlq: string;
+    statusDelivered: string;
+    statusReplayed: string;
+    searchPlaceholder: string;
+    hmacTitle: string;
+    hmacVerified: string;
+    hmacFailed: string;
+    simulateTamper: string;
+    payloadHeading: string;
+    backoffTraceHeading: string;
+    rbacGateHint: string;
+    emptyQueue: string;
+    kpiTotal: string;
+    kpiDlq: string;
+    kpiReplayed: string;
+    kpiAvgLatency: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Locale, Translations> = {
@@ -214,8 +261,9 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     appTagline: 'Multi-Tenant SaaS Control Plane',
     organization: 'Organization',
     rbacRole: 'Active RBAC Role',
+    roleSandboxLabel: 'Role Sandbox',
     roleModeActive: 'RBAC Live Enforcement',
-    readOnlyLocked: 'Read-only Viewer mode — mutations locked & logged',
+    readOnlyLocked: 'Billing Viewer read-only — mutations return HTTP 403 & log DENIED',
     collapseSidebar: 'Collapse sidebar',
     expandSidebar: 'Expand sidebar',
     commandSearchPlaceholder: 'Jump to module, org, role, or action...',
@@ -226,16 +274,18 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     syncPeersConnected: 'tabs synced',
     nav: {
       sprint: { title: 'Sprint Board & Gantt', subtitle: 'Kanban WIP & Critical Path Method (CPM)' },
+      forecast: { title: 'Monte Carlo Forecast', subtitle: '500-run Mulberry32 P50/P85/P95 delivery' },
       billing: { title: 'Usage & Stripe Billing', subtitle: 'Tiered metering, mid-cycle proration & A4 invoice' },
-      webhooks: { title: 'API Keys & Webhooks', subtitle: 'HMAC-SHA256 signing, backoff jitter & replay' },
+      dlq: { title: 'Webhook DLQ Console', subtitle: 'Stripe/Slack/GitHub HMAC inspector & replay' },
+      webhooks: { title: 'API Keys & Webhooks', subtitle: 'Scoped credentials, signing & backoff jitter' },
       audit: { title: 'RBAC & Audit Log', subtitle: 'Role matrix & SHA-256 hash-chained ledger' },
       architecture: { title: '.NET / SQL Architecture', subtitle: 'PostgreSQL RLS, Redis locks & Dapper API' },
     },
     roles: {
-      Owner: 'Full tenant control',
-      Admin: 'Billing, keys & delivery',
-      Member: 'Issues & webhook replay',
-      Viewer: 'Strict read-only audit',
+      Owner: 'Full tenant & DLQ control',
+      Admin: 'Billing, keys & DLQ replay',
+      Member: 'Engineer: sprints & code',
+      Viewer: 'Billing Viewer: read-only 403',
     },
     sprint: {
       title: 'Sprint Delivery & Critical Path Gantt',
@@ -421,13 +471,60 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         exportAudit: 'Export Hash-Chained Audit Ledger (CSV)',
       },
     },
+    forecast: {
+      title: 'Monte Carlo 500-Run Sprint Delivery Forecast',
+      subtitle: 'Deterministic seeded Mulberry32 velocity simulation computing P50/P85/P95 completion sprint dates from live backlog story points.',
+      scopeCreepLabel: 'Scope Creep Expansion',
+      teamCapacityLabel: 'Team Capacity Shift',
+      remainingBacklog: 'Base Remaining Backlog',
+      effectiveBacklog: 'Effective Simulated Backlog',
+      p50Title: 'P50 (Median)',
+      p85Title: 'P85 (Commit Target)',
+      p95Title: 'P95 (SLA Safe)',
+      histogramTitle: 'Probability Distribution Histogram & Cumulative S-Curve',
+      histogramSubtitle: '500 empirical throughput simulations binned by sprint duration with cumulative confidence overlay.',
+      probabilityAxis: 'Run Probability (%)',
+      cumulativeAxis: 'Cumulative Confidence (%)',
+      historicalTitle: 'Historical Sprint Throughput Distribution',
+      resetSliders: 'Reset Baseline',
+      seedLabel: 'Mulberry32 Seed',
+      apiBridgeTitle: '.NET 10 Deterministic Parity Contract',
+      sprintsUnit: 'sprints',
+      daysUnit: 'days',
+      boardSyncNote: 'Includes active sprint board points + queued Q4 roadmap backlog',
+    },
+    dlq: {
+      title: 'Webhook Event Inspector & Dead-Letter Queue (DLQ) Console',
+      subtitle: 'Inspect Stripe, Slack, and GitHub webhook deliveries with live RFC 2104 HMAC-SHA256 verification, backoff traces, and RBAC-gated replay.',
+      replayAllBtn: 'Replay All DLQ',
+      replaySingleBtn: 'Replay Failed Event',
+      allProviders: 'All Providers',
+      allStatuses: 'All States',
+      statusDlq: 'DLQ Failed',
+      statusDelivered: '200 Delivered',
+      statusReplayed: 'Replayed OK',
+      searchPlaceholder: 'Filter event ID, type, endpoint, or JSON payload...',
+      hmacTitle: 'Live HMAC-SHA256 Signature Verification',
+      hmacVerified: 'HMAC-SHA256 Verified · Constant-Time Match',
+      hmacFailed: 'HMAC-SHA256 Verification Failed',
+      simulateTamper: 'Simulate 1-byte tamper',
+      payloadHeading: 'Full JSON Webhook Payload',
+      backoffTraceHeading: 'Exponential Backoff Delivery Attempt Trace',
+      rbacGateHint: 'DLQ Replay strictly enforced for Owner / Admin (HTTP 403 for Engineer & Billing Viewer)',
+      emptyQueue: 'No webhook deliveries match the active filters.',
+      kpiTotal: 'Total Deliveries',
+      kpiDlq: 'Pending in DLQ',
+      kpiReplayed: 'Recovered via Replay',
+      kpiAvgLatency: 'Avg Response Latency',
+    },
   },
   vi: {
     appTagline: 'Nền Tảng Điều Hành SaaS Đa Tổ Chức',
     organization: 'Tổ chức (Tenant)',
     rbacRole: 'Vai trò RBAC hiện tại',
+    roleSandboxLabel: 'Giả lập Vai trò',
     roleModeActive: 'Thực thi RBAC trực tiếp',
-    readOnlyLocked: 'Chế độ Viewer chỉ đọc — nút thay đổi bị khóa & ghi log',
+    readOnlyLocked: 'Billing Viewer chỉ đọc — thao tác bị chặn HTTP 403 & ghi log DENIED',
     collapseSidebar: 'Thu gọn thanh bên',
     expandSidebar: 'Mở rộng thanh bên',
     commandSearchPlaceholder: 'Tìm nhanh phân hệ, tổ chức, vai trò...',
@@ -438,16 +535,18 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     syncPeersConnected: 'tab kết nối',
     nav: {
       sprint: { title: 'Bảng Sprint & Gantt', subtitle: 'Kanban giới hạn WIP & Đường găng CPM' },
+      forecast: { title: 'Dự Báo Monte Carlo', subtitle: '500 lượt chạy Mulberry32 P50/P85/P95' },
       billing: { title: 'Đo Lường & Hóa Đơn Stripe', subtitle: 'Bậc thang API, proration giữa kỳ & hóa đơn A4' },
-      webhooks: { title: 'API Key & Webhooks', subtitle: 'Ký HMAC-SHA256, backoff jitter & Replay' },
+      dlq: { title: 'Hàng Đợi Webhook DLQ', subtitle: 'Kiểm tra HMAC Stripe/Slack/GitHub & Replay' },
+      webhooks: { title: 'API Key & Webhooks', subtitle: 'API Key phân quyền, ký HMAC & lịch backoff' },
       audit: { title: 'RBAC & Nhật Ký Kiểm Toán', subtitle: 'Ma trận quyền & sổ cái chuỗi băm SHA-256' },
       architecture: { title: 'Kiến Trúc .NET / SQL', subtitle: 'PostgreSQL RLS, khóa Redis & Dapper API' },
     },
     roles: {
-      Owner: 'Toàn quyền tổ chức',
-      Admin: 'Hóa đơn, khóa & vận hành',
-      Member: 'Tác vụ & gửi lại webhook',
-      Viewer: 'Chỉ đọc & kiểm toán',
+      Owner: 'Toàn quyền tổ chức & DLQ',
+      Admin: 'Hóa đơn, khóa & Replay DLQ',
+      Member: 'Engineer: tác vụ & sprint',
+      Viewer: 'Billing Viewer: chỉ đọc (403)',
     },
     sprint: {
       title: 'Quản Lý Sprint & Sơ Đồ Gantt Đường Găng (CPM)',
@@ -632,6 +731,52 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         printInvoice: 'Mở Hóa Đơn & In A4',
         exportAudit: 'Xuất Nhật Ký Kiểm Toán (CSV)',
       },
+    },
+    forecast: {
+      title: 'Dự Báo Hoàn Thành Sprint — Monte Carlo 500 Lượt Chạy',
+      subtitle: 'Mô phỏng vận tốc ngẫu nhiên có hạt giống Mulberry32 tính toán chính xác mốc P50/P85/P95 từ backlog thực tế.',
+      scopeCreepLabel: 'Mở Rộng Phạm Vi (Scope Creep)',
+      teamCapacityLabel: 'Biến Động Năng Lực Đội Ngũ',
+      remainingBacklog: 'Backlog Gốc Còn Lại',
+      effectiveBacklog: 'Backlog Sau Mở Rộng',
+      p50Title: 'P50 (Trung Vị)',
+      p85Title: 'P85 (Mục Tiêu Cam Kết)',
+      p95Title: 'P95 (An Toàn SLA)',
+      histogramTitle: 'Biểu Đồ Phân Phối Xác Suất & Đường Cong Tích Lũy S-Curve',
+      histogramSubtitle: '500 kịch bản vận tốc lịch sử phân nhóm theo chu kỳ sprint kèm đường xác suất tích lũy.',
+      probabilityAxis: 'Xác Suất (%)',
+      cumulativeAxis: 'Độ Tin Cậy Tích Lũy (%)',
+      historicalTitle: 'Phân Phối Vận Tốc Sprint Lịch Sử',
+      resetSliders: 'Đặt Lại Gốc',
+      seedLabel: 'Hạt Giống Mulberry32',
+      apiBridgeTitle: 'Hợp Đồng Đồng Nhất Backend .NET 10',
+      sprintsUnit: 'sprint',
+      daysUnit: 'ngày',
+      boardSyncNote: 'Bao gồm story points đang chạy trên bảng Sprint + backlog lộ trình Q4',
+    },
+    dlq: {
+      title: 'Trình Kiểm Tra Webhook & Hàng Đợi Lỗi DLQ Replay',
+      subtitle: 'Giám sát webhook Stripe, Slack và GitHub kèm xác minh chữ ký HMAC-SHA256 thời gian thực, vết thử lại backoff và Replay phân quyền RBAC.',
+      replayAllBtn: 'Replay Toàn Bộ DLQ',
+      replaySingleBtn: 'Replay Sự Kiện Lỗi',
+      allProviders: 'Mọi Nhà Cung Cấp',
+      allStatuses: 'Mọi Trạng Thái',
+      statusDlq: 'Lỗi DLQ',
+      statusDelivered: '200 Thành Công',
+      statusReplayed: 'Đã Replay OK',
+      searchPlaceholder: 'Tìm mã sự kiện, loại event, endpoint hoặc JSON...',
+      hmacTitle: 'Xác Minh Chữ Ký HMAC-SHA256 Trực Tiếp',
+      hmacVerified: 'HMAC-SHA256 Hợp Lệ · Khớp Thời Gian Hằng',
+      hmacFailed: 'Xác Minh HMAC-SHA256 Thất Bại',
+      simulateTamper: 'Giả lập sửa 1 byte',
+      payloadHeading: 'Nội Dung JSON Đầy Đủ',
+      backoffTraceHeading: 'Nhật Ký Thử Lại Exponential Backoff',
+      rbacGateHint: 'Replay DLQ chỉ mở cho Owner / Admin (HTTP 403 với Engineer & Billing Viewer)',
+      emptyQueue: 'Không có sự kiện webhook nào khớp bộ lọc hiện tại.',
+      kpiTotal: 'Tổng Lượt Giao',
+      kpiDlq: 'Đang Chờ DLQ',
+      kpiReplayed: 'Đã Khôi Phục Replay',
+      kpiAvgLatency: 'Độ Trễ Trung Bình',
     },
   },
 };

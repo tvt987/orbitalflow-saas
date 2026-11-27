@@ -1,11 +1,12 @@
 openapi: 3.1.0
 info:
   title: OrbitalFlow Enterprise Control Plane API
-  version: 2.0.0
+  version: 3.0.0
   description: >
     Multi-tenant B2B SaaS Operations, Critical Path Method (CPM) Sprint Delivery,
-    Stripe-style Integer-Cent Usage Metering & Proration, RFC 2104 HMAC-SHA256
-    Webhook Signing, and SHA-256 Hash-Chained Audit Ledger API built on .NET 10.
+    Deterministic 500-Run Monte Carlo Delivery Forecasting (Mulberry32),
+    Stripe-Style Integer-Cent Usage Metering & Proration, RFC 2104 HMAC-SHA256
+    Webhook Signing & RBAC-Gated DLQ Replay, and SHA-256 Hash-Chained Audit Ledger API built on .NET 10.
   contact:
     name: Truong Van Tinh — Solution Architect
     email: tinhkun102@gmail.com
@@ -20,6 +21,10 @@ tags:
     description: Service liveness and OpenAPI schema discovery
   - name: Multi-Tenant Control Plane
     description: Tenant-isolated operations enforcing X-Tenant-Id and X-Role RBAC policies
+  - name: Sprint Forecasting
+    description: Seeded deterministic 500-run Monte Carlo delivery simulations (Mulberry32)
+  - name: Webhook DLQ Replay
+    description: Outgoing webhook dead-letter queue inspection and Owner/Admin RBAC-enforced HMAC replay
 paths:
   /health:
     get:
@@ -37,7 +42,7 @@ paths:
                 properties:
                   status: { type: string, example: healthy }
                   service: { type: string, example: OrbitalFlow.Api }
-                  version: { type: string, example: 2.0.0 }
+                  version: { type: string, example: 3.0.0 }
                   runtime: { type: string, example: .NET 10 }
                   timestampUtc: { type: string, format: date-time }
 
@@ -189,6 +194,76 @@ paths:
         '404':
           $ref: '#/components/responses/TenantNotFound'
 
+  /api/v1/sprints/forecast:
+    post:
+      tags: [Sprint Forecasting]
+      operationId: RunMonteCarloSprintForecast
+      summary: Execute deterministic 500-run Mulberry32 Monte Carlo sprint delivery forecast
+      description: Computes P50 (Median), P85 (Commit Target), and P95 (SLA Safe) completion sprint dates alongside a probability histogram and cumulative S-curve using historical velocity, Scope Creep (+0%..+40%), and Team Capacity (-20%..+30%).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SprintForecastRequest' }
+      responses:
+        '200':
+          description: Deterministic Monte Carlo forecast result with P50/P85/P95 percentiles and histogram bins
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonteCarloForecastResult' }
+        '400':
+          description: Validation error (remainingStoryPoints, scopeCreepPercent, or teamCapacityPercent out of range)
+
+  /api/v1/webhooks/dlq:
+    get:
+      tags: [Webhook DLQ Replay]
+      operationId: ListWebhookDlqEvents
+      summary: List outgoing Stripe, Slack, and GitHub webhook deliveries and Dead-Letter Queue entries
+      parameters:
+        - name: tenantId
+          in: query
+          required: false
+          schema: { type: string }
+          description: Optional tenant filter (e.g., org-acme)
+      responses:
+        '200':
+          description: Outgoing webhook deliveries and DLQ count summary
+
+  /api/v1/webhooks/dlq/{eventId}/replay:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema: { type: string, example: dlq_str_9101 }
+        description: Dead-Letter Queue webhook event identifier
+      - $ref: '#/components/parameters/RoleHeader'
+      - name: X-Tenant-Id
+        in: header
+        required: false
+        schema: { type: string }
+        description: Optional caller tenant context verified against event ownership
+      - $ref: '#/components/parameters/ActorHeader'
+    post:
+      tags: [Webhook DLQ Replay]
+      operationId: ReplayWebhookDlqEvent
+      summary: Replay a failed DLQ webhook event with fresh RFC 2104 HMAC-SHA256 signature (Owner/Admin only)
+      description: Enforces capability webhook:dlq_replay via X-Role header. Returns HTTP 403 Forbidden (and appends a DENIED audit entry) for Viewer / Billing Viewer / Member / Engineer roles; returns HTTP 200 OK with a freshly minted and constant-time verified HMAC-SHA256 signature for Owner and Admin roles.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebhookDlqReplayRequest' }
+      responses:
+        '200':
+          description: DLQ event replayed successfully with fresh HMAC-SHA256 signature
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebhookDlqReplayResponse' }
+        '403':
+          $ref: '#/components/responses/ForbiddenPolicy'
+        '404':
+          description: Webhook DLQ event not found
+
 components:
   parameters:
     TenantIdPath:
@@ -211,9 +286,9 @@ components:
       required: false
       schema:
         type: string
-        enum: [Viewer, Member, Admin, Owner]
+        enum: [Viewer, Billing Viewer, Member, Engineer, Admin, Owner]
         default: Viewer
-      description: Caller RBAC role evaluated against the 18-capability matrix
+      description: Caller RBAC role evaluated against the 19-capability matrix (supports Engineer=Member and Billing Viewer=Viewer aliases)
     ActorHeader:
       name: X-Actor
       in: header
@@ -409,3 +484,84 @@ components:
               outcome: { type: string, enum: [allowed, denied] }
               prevHash: { type: string }
               hash: { type: string }
+
+    SprintForecastRequest:
+      type: object
+      required: [remainingStoryPoints]
+      properties:
+        remainingStoryPoints: { type: integer, minimum: 1, maximum: 10000, example: 135 }
+        historicalThroughputs:
+          type: array
+          items: { type: integer, minimum: 1 }
+          example: [21, 24, 27, 23, 29, 25, 31, 22, 26, 28]
+        scopeCreepPercent: { type: number, minimum: 0, maximum: 100, default: 0, example: 15 }
+        teamCapacityPercent: { type: number, minimum: -50, maximum: 100, default: 0, example: 0 }
+        iterations: { type: integer, minimum: 50, maximum: 5000, default: 500 }
+        sprintLengthDays: { type: integer, minimum: 5, maximum: 30, default: 14 }
+        seed: { type: integer, format: int64, default: 20261127 }
+        startDateIso: { type: [string, 'null'], example: '2026-11-30' }
+
+    MonteCarloPercentileOutcome:
+      type: object
+      required: [percentile, sprints, days, projectedDateIso]
+      properties:
+        percentile: { type: integer, enum: [50, 85, 95] }
+        sprints: { type: number, example: 5.52 }
+        days: { type: integer, example: 78 }
+        projectedDateIso: { type: string, format: date, example: '2027-02-16' }
+
+    MonteCarloForecastResult:
+      type: object
+      required: [seed, iterations, remainingStoryPoints, effectiveStoryPoints, p50, p85, p95, histogram]
+      properties:
+        seed: { type: integer, format: int64 }
+        iterations: { type: integer, example: 500 }
+        sprintLengthDays: { type: integer, example: 14 }
+        startDateIso: { type: string, format: date }
+        remainingStoryPoints: { type: integer }
+        effectiveStoryPoints: { type: integer }
+        scopeCreepPercent: { type: number }
+        teamCapacityPercent: { type: number }
+        meanVelocityPerSprint: { type: number }
+        effectiveMeanVelocity: { type: number }
+        velocityStdDev: { type: number }
+        minSprints: { type: number }
+        maxSprints: { type: number }
+        p50: { $ref: '#/components/schemas/MonteCarloPercentileOutcome' }
+        p85: { $ref: '#/components/schemas/MonteCarloPercentileOutcome' }
+        p95: { $ref: '#/components/schemas/MonteCarloPercentileOutcome' }
+        histogram:
+          type: array
+          items:
+            type: object
+            properties:
+              binStartSprints: { type: number }
+              binEndSprints: { type: number }
+              label: { type: string }
+              count: { type: integer }
+              probabilityPercent: { type: number }
+              cumulativeProbabilityPercent: { type: number }
+              projectedDateIso: { type: string, format: date }
+
+    WebhookDlqReplayRequest:
+      type: object
+      properties:
+        timestampUnix: { type: [integer, 'null'], format: int64, example: 1795795000 }
+
+    WebhookDlqReplayResponse:
+      type: object
+      required: [eventId, tenantId, provider, eventType, queueStatus, httpStatus, statusLabel, signatureHeader, signatureHex, timestampUnix, signatureVerified, attemptCount, replayedByRole]
+      properties:
+        eventId: { type: string, example: dlq_str_9101 }
+        tenantId: { type: string, example: org-acme }
+        provider: { type: string, enum: [stripe, slack, github] }
+        eventType: { type: string, example: invoice.payment_failed }
+        queueStatus: { type: string, example: replayed }
+        httpStatus: { type: integer, example: 200 }
+        statusLabel: { type: string, example: 200 OK }
+        signatureHeader: { type: string }
+        signatureHex: { type: string }
+        timestampUnix: { type: integer, format: int64 }
+        signatureVerified: { type: boolean }
+        attemptCount: { type: integer }
+        replayedByRole: { type: string, example: Owner }

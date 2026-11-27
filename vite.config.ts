@@ -15,6 +15,12 @@ export default defineConfig({
           if (id.includes('node_modules/react') || id.includes('node_modules/react-dom')) {
             return 'react-vendor';
           }
+          if (id.includes('/src/engines/monteCarloSprintEngine') || id.includes('/src/components/MonteCarloForecastView')) {
+            return 'module-forecast';
+          }
+          if (id.includes('/src/components/WebhookDlqConsole')) {
+            return 'module-webhook-dlq';
+          }
           if (id.includes('/src/engines/')) {
             return 'engines';
           }

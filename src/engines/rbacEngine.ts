@@ -20,6 +20,7 @@ export type Capability =
   | 'webhook:read'
   | 'webhook:manage'
   | 'webhook:replay'
+  | 'webhook:dlq_replay'
   | 'audit:read'
   | 'audit:export'
   | 'org:settings'
@@ -58,7 +59,8 @@ export const CAPABILITY_CATALOG: readonly CapabilityDescriptor[] = [
   { capability: 'apikey:revoke', domain: 'security', labelEn: 'Revoke API keys permanently', labelVi: 'Thu hồi API key vĩnh viễn', mutating: true },
   { capability: 'webhook:read', domain: 'security', labelEn: 'Inspect webhook deliveries', labelVi: 'Xem nhật ký giao webhook', mutating: false },
   { capability: 'webhook:manage', domain: 'security', labelEn: 'Edit webhook endpoints & secrets', labelVi: 'Cấu hình endpoint & khóa webhook', mutating: true },
-  { capability: 'webhook:replay', domain: 'security', labelEn: 'Replay failed webhook payloads', labelVi: 'Gửi lại webhook lỗi (Replay)', mutating: true },
+  { capability: 'webhook:replay', domain: 'security', labelEn: 'Replay webhook test dispatches', labelVi: 'Gửi lại webhook thử nghiệm', mutating: true },
+  { capability: 'webhook:dlq_replay', domain: 'security', labelEn: 'Replay Dead-Letter Queue (DLQ) events', labelVi: 'Gửi lại hàng đợi lỗi Webhook (DLQ)', mutating: true },
   { capability: 'audit:read', domain: 'governance', labelEn: 'Read immutable audit ledger', labelVi: 'Xem sổ cái kiểm toán bất biến', mutating: false },
   { capability: 'audit:export', domain: 'governance', labelEn: 'Export audit ledger CSV/JSON', labelVi: 'Xuất sổ cái kiểm toán CSV/JSON', mutating: true },
   { capability: 'org:settings', domain: 'governance', labelEn: 'Modify tenant security settings', labelVi: 'Cấu hình bảo mật tổ chức', mutating: true },
@@ -81,6 +83,7 @@ export const ROLE_PERMISSION_MATRIX: Record<RbacRole, ReadonlySet<Capability>> =
     'webhook:read',
     'webhook:manage',
     'webhook:replay',
+    'webhook:dlq_replay',
     'audit:read',
     'audit:export',
     'org:settings',
@@ -101,6 +104,7 @@ export const ROLE_PERMISSION_MATRIX: Record<RbacRole, ReadonlySet<Capability>> =
     'webhook:read',
     'webhook:manage',
     'webhook:replay',
+    'webhook:dlq_replay',
     'audit:read',
     'audit:export',
     'member:manage',
@@ -213,4 +217,36 @@ export function countRoleCapabilities(role: RbacRole): { total: number; mutating
     }
   }
   return { total: mutating + readOnly, mutating, readOnly };
+}
+
+/**
+ * Enterprise v3.0 Role Persona Display Labels & Alias Mapping
+ * Maps internal RBAC tiers cleanly to CTO-ready enterprise personas:
+ * Owner | Admin | Engineer (Member) | Billing Viewer (Viewer)
+ */
+export const ROLE_DISPLAY_LABELS: Record<RbacRole, string> = {
+  Owner: 'Owner',
+  Admin: 'Admin',
+  Member: 'Engineer',
+  Viewer: 'Billing Viewer',
+};
+
+export function getRoleDisplayLabel(role: RbacRole): string {
+  return ROLE_DISPLAY_LABELS[role] ?? role;
+}
+
+export function resolveRoleAlias(raw: string): RbacRole | null {
+  const norm = raw.trim().toLowerCase().replace(/[\s_-]+/g, '');
+  if (norm === 'owner') return 'Owner';
+  if (norm === 'admin') return 'Admin';
+  if (norm === 'member' || norm === 'engineer') return 'Member';
+  if (norm === 'viewer' || norm === 'billingviewer') return 'Viewer';
+  return null;
+}
+
+export function formatHttp403GuardMessage(evaluation: PolicyEvaluation, target: string): string {
+  const persona = getRoleDisplayLabel(evaluation.role);
+  const minRole = evaluation.requiredRoles[0];
+  const reqText = minRole ? `Requires ${getRoleDisplayLabel(minRole)} or higher.` : evaluation.message;
+  return `HTTP 403 Forbidden · RBAC Policy Guard — ${persona} blocked on "${evaluation.capability}" (${target}). ${reqText}`;
 }

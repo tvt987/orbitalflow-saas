@@ -30,6 +30,8 @@ import {
   type PolicyEvaluation,
   type RbacRole,
   canPerform,
+  formatHttp403GuardMessage,
+  getRoleDisplayLabel,
 } from './engines/rbacEngine';
 import type { SprintTask } from './engines/sprintGanttEngine';
 import {
@@ -45,9 +47,21 @@ import {
   undoSnapshot,
 } from './engines/undoStackEngine';
 import type { ScopedApiKeyRecord, WebhookDeliveryRecord } from './engines/webhookCryptoEngine';
+import {
+  type WebhookDlqEvent,
+  buildInitialDlqEvents,
+  replayAllDlqEvents,
+  replayDlqEvent,
+} from './engines/webhookDlqEngine';
 import { type Locale, type ModuleId, TRANSLATIONS } from './i18n/translations';
 
 // Code-split secondary enterprise modules via React.lazy
+const MonteCarloForecastView = React.lazy(() =>
+  import('./components/MonteCarloForecastView').then((m) => ({ default: m.MonteCarloForecastView }))
+);
+const WebhookDlqConsole = React.lazy(() =>
+  import('./components/WebhookDlqConsole').then((m) => ({ default: m.WebhookDlqConsole }))
+);
 const BillingUsageView = React.lazy(() =>
   import('./components/BillingUsageView').then((m) => ({ default: m.BillingUsageView }))
 );
@@ -128,6 +142,7 @@ export const App: React.FC = () => {
   );
   const [apiKeys, setApiKeys] = useState<ScopedApiKeyRecord[]>(buildInitialApiKeys);
   const [webhooks, setWebhooks] = useState<WebhookDeliveryRecord[]>(buildInitialWebhooks);
+  const [dlqEvents, setDlqEvents] = useState<WebhookDlqEvent[]>(buildInitialDlqEvents);
   const [auditEntries, setAuditEntries] = useState<AuditLedgerEntry[]>(() =>
     loadAuditLedger(INITIAL_AUDIT_SEED)
   );
@@ -151,6 +166,11 @@ export const App: React.FC = () => {
   const activeTasks = activeTaskStack.present.state;
 
   const auditReport = useMemo(() => verifyAuditChain(auditEntries), [auditEntries]);
+
+  const activeOrgDlqPendingCount = useMemo(
+    () => dlqEvents.filter((ev) => ev.orgId === activeOrg.id && ev.queueStatus === 'dlq').length,
+    [dlqEvents, activeOrg.id]
+  );
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
@@ -230,14 +250,15 @@ export const App: React.FC = () => {
 
   const handleRbacDenied = useCallback(
     (evaluation: PolicyEvaluation, target: string) => {
+      const guardMessage = formatHttp403GuardMessage(evaluation, target);
       recordAudit({
         action: `rbac.denied.${evaluation.capability}`,
         category: 'governance',
         target,
         outcome: 'denied',
-        detail: evaluation.message,
+        detail: guardMessage,
       });
-      showToast('denied', `RBAC Blocked: ${evaluation.message}`);
+      showToast('denied', guardMessage);
     },
     [recordAudit, showToast]
   );
@@ -402,18 +423,24 @@ export const App: React.FC = () => {
   const handleSelectRole = useCallback(
     (nextRole: RbacRole) => {
       if (nextRole === activeRole) return;
+      const fromLabel = getRoleDisplayLabel(activeRole);
+      const nextLabel = getRoleDisplayLabel(nextRole);
       setActiveRole(nextRole);
       recordAudit({
         role: nextRole,
         action: 'rbac.role_switched',
         category: 'governance',
-        target: nextRole,
+        target: nextLabel,
         outcome: 'allowed',
-        detail: `Active session RBAC role changed from ${activeRole} to ${nextRole}.`,
+        detail: `Active session RBAC impersonation changed from ${fromLabel} to ${nextLabel}.`,
       });
       showToast(
         'info',
-        `Active RBAC role set to ${nextRole}${nextRole === 'Viewer' ? ' (Read-Only lock enforced)' : ''}.`
+        `Impersonating ${nextLabel}${
+          nextRole === 'Viewer'
+            ? ' — mutations enforced with HTTP 403 Policy Guard & DENIED audit logging'
+            : ''
+        }.`
       );
     },
     [activeRole, recordAudit, showToast]
@@ -512,6 +539,59 @@ export const App: React.FC = () => {
     [recordAudit]
   );
 
+  const handleReplaySingleDlq = useCallback(
+    (targetEvent: WebhookDlqEvent) => {
+      const result = replayDlqEvent(targetEvent, {
+        role: activeRole,
+        actorTenantId: activeOrg.id,
+      });
+      if (!result.ok) {
+        handleRbacDenied(result.policy, `dlq:replay:${targetEvent.id}`);
+        return;
+      }
+      setDlqEvents((prev) => prev.map((ev) => (ev.id === targetEvent.id ? result.event : ev)));
+      recordAudit({
+        action: 'webhook.dlq_replayed',
+        category: 'security',
+        target: targetEvent.id,
+        outcome: 'allowed',
+        detail: `Replayed ${targetEvent.provider.toUpperCase()} DLQ event ${targetEvent.eventType} (${targetEvent.id}) -> HTTP 200 OK with fresh HMAC-SHA256 signature.`,
+      });
+      showToast(
+        'info',
+        `HTTP 200 OK · Replayed ${targetEvent.id} (${targetEvent.provider.toUpperCase()}) with verified HMAC-SHA256 signature.`
+      );
+    },
+    [activeOrg.id, activeRole, handleRbacDenied, recordAudit, showToast]
+  );
+
+  const handleReplayAllDlq = useCallback(() => {
+    const batch = replayAllDlqEvents(dlqEvents, {
+      orgId: activeOrg.id,
+      role: activeRole,
+    });
+    if (!batch.ok) {
+      handleRbacDenied(batch.policy, `dlq:replay_all:${activeOrg.slug}`);
+      return;
+    }
+    if (batch.replayedCount === 0) {
+      showToast('info', `No failed DLQ events pending for ${activeOrg.name}.`);
+      return;
+    }
+    setDlqEvents(batch.events);
+    recordAudit({
+      action: 'webhook.dlq_replayed_all',
+      category: 'security',
+      target: `${activeOrg.slug} (${batch.replayedCount} events)`,
+      outcome: 'allowed',
+      detail: `Replayed ${batch.replayedCount} DLQ events [${batch.replayedIds.join(', ')}] -> HTTP 200 OK with fresh HMAC-SHA256 signatures.`,
+    });
+    showToast(
+      'info',
+      `HTTP 200 OK · Replayed all ${batch.replayedCount} DLQ webhook events for ${activeOrg.name}.`
+    );
+  }, [activeOrg.id, activeOrg.name, activeOrg.slug, activeRole, dlqEvents, handleRbacDenied, recordAudit, showToast]);
+
   const handleQuickExportAudit = useCallback(() => {
     if (!canPerform(activeRole, 'audit:export')) {
       handleRbacDenied(
@@ -558,6 +638,7 @@ export const App: React.FC = () => {
         onCloseMobile={() => setMobileMenuOpen(false)}
         auditValid={auditReport.valid}
         auditCount={auditEntries.length}
+        dlqPendingCount={activeOrgDlqPendingCount}
       />
 
       <div className="flex-1 min-w-0 flex flex-col min-h-screen">
@@ -566,6 +647,7 @@ export const App: React.FC = () => {
           activeOrg={activeOrg}
           activeModule={activeModule}
           activeRole={activeRole}
+          onSelectRole={handleSelectRole}
           locale={locale}
           onToggleLocale={() => setLocale((l) => (l === 'en' ? 'vi' : 'en'))}
           darkMode={darkMode}
@@ -599,7 +681,7 @@ export const App: React.FC = () => {
                 ) : (
                   <CheckCircleIcon className="w-4 h-4 shrink-0" />
                 )}
-                <span className="truncate">{toast.message}</span>
+                <span className="break-words">{toast.message}</span>
               </div>
               <button
                 type="button"
@@ -634,6 +716,26 @@ export const App: React.FC = () => {
 
           {activeModule !== 'sprint' && (
             <Suspense fallback={<ModuleLoadingFallback />}>
+              {activeModule === 'forecast' && (
+                <MonteCarloForecastView
+                  t={t}
+                  org={activeOrg}
+                  tasks={activeTasks}
+                />
+              )}
+
+              {activeModule === 'dlq' && (
+                <WebhookDlqConsole
+                  t={t}
+                  org={activeOrg}
+                  role={activeRole}
+                  events={dlqEvents}
+                  onReplaySingle={handleReplaySingleDlq}
+                  onReplayAllDlq={handleReplayAllDlq}
+                  onRbacDenied={handleRbacDenied}
+                />
+              )}
+
               {activeModule === 'billing' && (
                 <BillingUsageView
                   t={t}

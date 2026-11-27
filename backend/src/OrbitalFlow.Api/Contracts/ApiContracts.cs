@@ -41,3 +41,31 @@ public sealed record PolicyErrorResponse(
     string ReasonCode,
     string Message,
     IReadOnlyList<string> RequiredRoles);
+
+public sealed record SprintForecastRequest(
+    int RemainingStoryPoints,
+    IReadOnlyList<int>? HistoricalThroughputs = null,
+    double ScopeCreepPercent = 0,
+    double TeamCapacityPercent = 0,
+    int Iterations = 500,
+    int SprintLengthDays = 14,
+    uint Seed = 20261127,
+    string? StartDateIso = null);
+
+public sealed record WebhookDlqReplayRequest(
+    long? TimestampUnix = null);
+
+public sealed record WebhookDlqReplayResponse(
+    string EventId,
+    string TenantId,
+    string Provider,
+    string EventType,
+    string QueueStatus,
+    int HttpStatus,
+    string StatusLabel,
+    string SignatureHeader,
+    string SignatureHex,
+    long TimestampUnix,
+    bool SignatureVerified,
+    int AttemptCount,
+    string ReplayedByRole);

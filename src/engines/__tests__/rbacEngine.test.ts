@@ -6,9 +6,12 @@ import {
   countRoleCapabilities,
   diffRoleCapabilities,
   evaluatePolicy,
+  formatHttp403GuardMessage,
   getAllowedRolesForCapability,
   getMinimumRoleForCapability,
+  getRoleDisplayLabel,
   getRoleRank,
+  resolveRoleAlias,
 } from '../rbacEngine';
 
 describe('rbacEngine', () => {
@@ -121,5 +124,41 @@ describe('rbacEngine', () => {
     const adminCounts = countRoleCapabilities('Admin');
     expect(memberCounts.mutating).toBe(2);
     expect(adminCounts.mutating).toBeGreaterThan(memberCounts.mutating);
+  });
+
+  it('restricts webhook:dlq_replay strictly to Owner and Admin roles', () => {
+    expect(canPerform('Owner', 'webhook:dlq_replay')).toBe(true);
+    expect(canPerform('Admin', 'webhook:dlq_replay')).toBe(true);
+    expect(canPerform('Member', 'webhook:dlq_replay')).toBe(false);
+    expect(canPerform('Viewer', 'webhook:dlq_replay')).toBe(false);
+    expect(getAllowedRolesForCapability('webhook:dlq_replay')).toEqual(['Admin', 'Owner']);
+  });
+
+  it('maps enterprise role display labels and resolves Engineer / Billing Viewer aliases', () => {
+    expect(getRoleDisplayLabel('Owner')).toBe('Owner');
+    expect(getRoleDisplayLabel('Admin')).toBe('Admin');
+    expect(getRoleDisplayLabel('Member')).toBe('Engineer');
+    expect(getRoleDisplayLabel('Viewer')).toBe('Billing Viewer');
+
+    expect(resolveRoleAlias('Engineer')).toBe('Member');
+    expect(resolveRoleAlias('Billing Viewer')).toBe('Viewer');
+    expect(resolveRoleAlias('billing_viewer')).toBe('Viewer');
+    expect(resolveRoleAlias('Owner')).toBe('Owner');
+    expect(resolveRoleAlias('Admin')).toBe('Admin');
+    expect(resolveRoleAlias('superadmin')).toBeNull();
+  });
+
+  it('formats realistic HTTP 403 Forbidden RBAC Policy Guard banner messages', () => {
+    const denied = evaluatePolicy({
+      role: 'Viewer',
+      capability: 'issue:write',
+      actorTenantId: 'org-acme',
+      resourceTenantId: 'org-acme',
+    });
+    const banner = formatHttp403GuardMessage(denied, 'ACM-104');
+    expect(banner).toContain('HTTP 403 Forbidden');
+    expect(banner).toContain('RBAC Policy Guard');
+    expect(banner).toContain('Billing Viewer');
+    expect(banner).toContain('ACM-104');
   });
 });

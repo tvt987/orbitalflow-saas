@@ -55,6 +55,7 @@ public static class RbacPolicyEvaluator
             "webhook:read",
             "webhook:manage",
             "webhook:replay",
+            "webhook:dlq_replay",
             "audit:read",
             "audit:export",
             "member:manage"
@@ -75,6 +76,7 @@ public static class RbacPolicyEvaluator
             "webhook:read",
             "webhook:manage",
             "webhook:replay",
+            "webhook:dlq_replay",
             "audit:read",
             "audit:export",
             "org:settings",
@@ -89,7 +91,25 @@ public static class RbacPolicyEvaluator
             role = RbacRole.Viewer;
             return false;
         }
-        return Enum.TryParse(rawRole.Trim(), ignoreCase: true, out role) && Enum.IsDefined(role);
+
+        var normalized = rawRole.Trim()
+            .Replace(" ", string.Empty, StringComparison.Ordinal)
+            .Replace("-", string.Empty, StringComparison.Ordinal)
+            .Replace("_", string.Empty, StringComparison.Ordinal);
+
+        if (string.Equals(normalized, "Engineer", StringComparison.OrdinalIgnoreCase))
+        {
+            role = RbacRole.Member;
+            return true;
+        }
+
+        if (string.Equals(normalized, "BillingViewer", StringComparison.OrdinalIgnoreCase))
+        {
+            role = RbacRole.Viewer;
+            return true;
+        }
+
+        return Enum.TryParse(normalized, ignoreCase: true, out role) && Enum.IsDefined(role);
     }
 
     public static IReadOnlyList<string> GetAllowedRoles(string capability)
