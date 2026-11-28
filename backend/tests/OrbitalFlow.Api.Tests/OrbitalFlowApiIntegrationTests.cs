@@ -45,7 +45,7 @@ public sealed class OrbitalFlowApiIntegrationTests : IClassFixture<WebApplicatio
 
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("healthy", doc.RootElement.GetProperty("status").GetString());
-        Assert.Equal("4.0.0", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("5.0.0", doc.RootElement.GetProperty("version").GetString());
         Assert.Equal(".NET 10", doc.RootElement.GetProperty("runtime").GetString());
     }
 

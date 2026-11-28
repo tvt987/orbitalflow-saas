@@ -15,7 +15,13 @@ export default defineConfig({
           if (id.includes('node_modules/react') || id.includes('node_modules/react-dom')) {
             return 'react-vendor';
           }
-          if (id.includes('/src/engines/monteCarloSprintEngine') || id.includes('/src/components/MonteCarloForecastView')) {
+          if (id.includes('/src/components/WarRoomLiveStage')) {
+            return 'module-warroom';
+          }
+          if (id.includes('/src/components/SprintBoardGanttView')) {
+            return 'module-sprint';
+          }
+          if (id.includes('/src/components/MonteCarloForecastView')) {
             return 'module-forecast';
           }
           if (id.includes('/src/engines/featureFlagsEngine') || id.includes('/src/components/FeatureFlagsExperimentLab')) {
@@ -23,6 +29,9 @@ export default defineConfig({
           }
           if (id.includes('/src/components/WebhookDlqConsole')) {
             return 'module-webhook-dlq';
+          }
+          if (id.includes('/src/engines/warRoomLiveEngine')) {
+            return 'module-warroom-engine';
           }
           if (id.includes('/src/engines/')) {
             return 'engines';

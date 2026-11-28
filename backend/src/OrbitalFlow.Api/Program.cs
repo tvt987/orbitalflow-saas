@@ -27,7 +27,7 @@ app.MapGet("/health", () => Results.Ok(new
 {
     status = "healthy",
     service = "OrbitalFlow.Api",
-    version = "4.0.0",
+    version = "5.0.0",
     runtime = ".NET 10",
     timestampUtc = DateTimeOffset.UtcNow
 }))

@@ -1,9 +1,9 @@
 {
   "name": "orbitalflow-saas",
   "private": true,
-  "version": "4.0.0",
+  "version": "5.0.0",
   "type": "module",
-  "description": "OrbitalFlow SaaS v4.0 — Linear × Stripe × LaunchDarkly B2B Platform with Feature-Flag Canary Rollouts, A/B Z-Test & SRM Lab, Live RBAC Impersonation, Monte Carlo Forecast & Webhook DLQ Replay (.NET 10 + React 19)",
+  "description": "OrbitalFlow SaaS v5.0 — Live Multiplayer Engineering War-Room: Interactive Drag-and-Wire Gantt CPM, 60fps Animated Canary Rollout Traffic Pipe & Auto-Rollback Circuit Breaker, A/B SRM Lab, Live RBAC & Monte Carlo (.NET 10 + React 19)",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

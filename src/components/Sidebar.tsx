@@ -17,6 +17,7 @@ import {
   FlagExperimentIcon,
   KanbanIcon,
   LockIcon,
+  RadarPulseIcon,
   ServerArchIcon,
   ShieldAuditIcon,
   TrendingChartIcon,
@@ -42,6 +43,7 @@ interface SidebarProps {
 }
 
 const MODULE_ICONS: Record<ModuleId, React.FC<{ className?: string }>> = {
+  warroom: RadarPulseIcon,
   sprint: KanbanIcon,
   forecast: TrendingChartIcon,
   flags: FlagExperimentIcon,
@@ -53,6 +55,7 @@ const MODULE_ICONS: Record<ModuleId, React.FC<{ className?: string }>> = {
 };
 
 const MODULE_LIST: ModuleId[] = [
+  'warroom',
   'sprint',
   'forecast',
   'flags',
@@ -102,7 +105,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     color: 'var(--brand-primary)',
                   }}
                 >
-                  v4.0
+                  v5.0
                 </span>
               </div>
               <p className="text-[11px] truncate" style={{ color: 'var(--ink-muted)' }}>
@@ -301,6 +304,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-xs leading-tight truncate">{t.nav[mod].title}</span>
+                    {mod === 'warroom' && (
+                      <span
+                        data-testid="sidebar-warroom-badge"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold shrink-0"
+                        style={{
+                          backgroundColor: 'var(--emerald-bg)',
+                          color: 'var(--emerald-fg)',
+                        }}
+                      >
+                        <span
+                          className="w-1.5 h-1.5 rounded-full animate-pulse"
+                          style={{ backgroundColor: 'var(--emerald-fg)' }}
+                        />
+                        LIVE
+                      </span>
+                    )}
                     {mod === 'dlq' && (
                       <span
                         data-testid="sidebar-dlq-badge"

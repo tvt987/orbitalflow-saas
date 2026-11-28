@@ -39,6 +39,23 @@ export type SyncMessagePayload =
       entries: AuditLedgerEntry[];
     }
   | {
+      type: 'WARROOM_CANARY_SYNC';
+      orgId: string;
+      rolloutPct: number;
+      canaryErrorPct: number;
+      canaryP99Ms: number;
+      circuitState: 'CLOSED_HEALTHY' | 'DEGRADED_WARN' | 'OPEN_AUTO_ROLLED_BACK';
+      spikeInjected: boolean;
+      summary: string;
+    }
+  | {
+      type: 'WARROOM_CURSOR_SYNC';
+      peerLabel: string;
+      xNorm: number;
+      yNorm: number;
+      actionBadge: string;
+    }
+  | {
       type: 'PRESENCE_PING';
     }
   | {

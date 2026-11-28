@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: OrbitalFlow Enterprise Control Plane API
-  version: 4.0.0
+  version: 5.0.0
   description: >
     Linear x Stripe x LaunchDarkly multi-tenant B2B SaaS Operations platform:
     Critical Path Method (CPM) Sprint Delivery, Deterministic 500-Run Monte Carlo
@@ -46,7 +46,7 @@ paths:
                 properties:
                   status: { type: string, example: healthy }
                   service: { type: string, example: OrbitalFlow.Api }
-                  version: { type: string, example: 4.0.0 }
+                  version: { type: string, example: 5.0.0 }
                   runtime: { type: string, example: .NET 10 }
                   timestampUtc: { type: string, format: date-time }
 

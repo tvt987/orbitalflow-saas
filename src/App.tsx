@@ -3,7 +3,6 @@ import type { OrgBillingState } from './components/BillingUsageView';
 import { CommandPalette } from './components/CommandPalette';
 import { AlertTriangleIcon, CheckCircleIcon, CloseIcon } from './components/Icons';
 import { Sidebar } from './components/Sidebar';
-import { SprintBoardGanttView } from './components/SprintBoardGanttView';
 import { TopBar } from './components/TopBar';
 import {
   INITIAL_AUDIT_SEED,
@@ -54,9 +53,16 @@ import {
   replayAllDlqEvents,
   replayDlqEvent,
 } from './engines/webhookDlqEngine';
+import type { CanaryPipeState, RemotePeerCursorInput } from './engines/warRoomLiveEngine';
 import { type Locale, type ModuleId, TRANSLATIONS } from './i18n/translations';
 
-// Code-split secondary enterprise modules via React.lazy
+// Code-split workspace modules via React.lazy so initial entry JS stays lean (< 95 kB)
+const WarRoomLiveStage = React.lazy(() =>
+  import('./components/WarRoomLiveStage').then((m) => ({ default: m.WarRoomLiveStage }))
+);
+const SprintBoardGanttView = React.lazy(() =>
+  import('./components/SprintBoardGanttView').then((m) => ({ default: m.SprintBoardGanttView }))
+);
 const MonteCarloForecastView = React.lazy(() =>
   import('./components/MonteCarloForecastView').then((m) => ({ default: m.MonteCarloForecastView }))
 );
@@ -137,11 +143,16 @@ export const App: React.FC = () => {
 
   const [activeOrgId, setActiveOrgId] = useState<string>(ORGANIZATIONS[0].id);
   const [activeRole, setActiveRole] = useState<RbacRole>('Owner');
-  const [activeModule, setActiveModule] = useState<ModuleId>('sprint');
+  const [activeModule, setActiveModule] = useState<ModuleId>('warroom');
 
   const [taskHistoryByOrg, setTaskHistoryByOrg] = useState<
     Record<string, UndoStack<SprintTask[]>>
   >(buildInitialTaskHistoryByOrg);
+
+  const [canaryByOrg, setCanaryByOrg] = useState<Record<string, CanaryPipeState>>({});
+  const [remotePeerCursors, setRemotePeerCursors] = useState<
+    Record<string, RemotePeerCursorInput & { updatedAt: number }>
+  >({});
 
   const [billingByOrg, setBillingByOrg] = useState<Record<string, OrgBillingState>>(
     buildInitialBillingByOrg
@@ -213,6 +224,39 @@ export const App: React.FC = () => {
           showToast('info', `Multi-Tab Sync: ${msg.summary}`);
         } else if (msg.type === 'AUDIT_SYNC') {
           setAuditEntries(msg.entries);
+        } else if (msg.type === 'WARROOM_CANARY_SYNC') {
+          setCanaryByOrg((prev) => {
+            const existing = prev[msg.orgId];
+            if (!existing) return prev;
+            const canaryRps = Math.round((existing.rps * msg.rolloutPct) / 100);
+            return {
+              ...prev,
+              [msg.orgId]: {
+                ...existing,
+                rolloutPct: msg.rolloutPct,
+                stableRps: existing.rps - canaryRps,
+                canaryRps,
+                canaryErrorPct: msg.canaryErrorPct,
+                canaryP99Ms: msg.canaryP99Ms,
+                circuitState: msg.circuitState,
+                spikeInjected: msg.spikeInjected,
+              },
+            };
+          });
+          showToast('info', `Multi-Tab Sync: ${msg.summary}`);
+        } else if (msg.type === 'WARROOM_CURSOR_SYNC') {
+          const peerId = envelope.senderTabId;
+          setRemotePeerCursors((prev) => ({
+            ...prev,
+            [peerId]: {
+              peerId,
+              peerLabel: msg.peerLabel,
+              xNorm: msg.xNorm,
+              yNorm: msg.yNorm,
+              actionBadge: msg.actionBadge,
+              updatedAt: Date.now(),
+            },
+          }));
         }
       },
     });
@@ -391,14 +435,14 @@ export const App: React.FC = () => {
         return;
       }
 
-      if (activeModule === 'sprint' && key === 'z') {
+      if ((activeModule === 'sprint' || activeModule === 'warroom') && key === 'z') {
         e.preventDefault();
         if (e.shiftKey) {
           handleRedoTasks();
         } else {
           handleUndoTasks();
         }
-      } else if (activeModule === 'sprint' && key === 'y') {
+      } else if ((activeModule === 'sprint' || activeModule === 'warroom') && key === 'y') {
         e.preventDefault();
         handleRedoTasks();
       }
@@ -452,6 +496,57 @@ export const App: React.FC = () => {
     },
     [activeRole, recordAudit, showToast]
   );
+
+  const handleWarRoomCanaryChange = useCallback(
+    (
+      nextState: CanaryPipeState,
+      auditAction: string,
+      target: string,
+      detail: string,
+      toastMessage?: string
+    ) => {
+      setCanaryByOrg((prev) => ({ ...prev, [activeOrg.id]: nextState }));
+      syncClientRef.current?.broadcast({
+        type: 'WARROOM_CANARY_SYNC',
+        orgId: activeOrg.id,
+        rolloutPct: nextState.rolloutPct,
+        canaryErrorPct: nextState.canaryErrorPct,
+        canaryP99Ms: nextState.canaryP99Ms,
+        circuitState: nextState.circuitState,
+        spikeInjected: nextState.spikeInjected,
+        summary: `${nextState.serviceName} (${nextState.rolloutPct}% · ${nextState.circuitState})`,
+      });
+      recordAudit({
+        action: auditAction,
+        category: auditAction.includes('rollback') || auditAction.includes('spike') ? 'security' : 'delivery',
+        target,
+        outcome: 'allowed',
+        detail,
+      });
+      if (toastMessage) {
+        showToast(auditAction.includes('rollback') || auditAction.includes('spike') ? 'denied' : 'info', toastMessage);
+      }
+    },
+    [activeOrg.id, recordAudit, showToast]
+  );
+
+  const handleLocalCursorBroadcast = useCallback(
+    (xNorm: number, yNorm: number, actionBadge: string) => {
+      syncClientRef.current?.broadcast({
+        type: 'WARROOM_CURSOR_SYNC',
+        peerLabel: `${activeOrg.prefix} Tab`,
+        xNorm,
+        yNorm,
+        actionBadge,
+      });
+    },
+    [activeOrg.prefix]
+  );
+
+  const activeRemotePeers = useMemo(() => {
+    const cutoff = Date.now() - 10_000;
+    return Object.values(remotePeerCursors).filter((p) => p.updatedAt >= cutoff);
+  }, [remotePeerCursors]);
 
   const handleTasksChange = useCallback(
     (
@@ -704,26 +799,49 @@ export const App: React.FC = () => {
 
         {/* Active Module Workspace (Code-Split via React.lazy + Suspense) */}
         <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">
-          {activeModule === 'sprint' && (
-            <SprintBoardGanttView
-              t={t}
-              org={activeOrg}
-              role={activeRole}
-              tasks={activeTasks}
-              canUndoHistory={canUndo(activeTaskStack)}
-              canRedoHistory={canRedo(activeTaskStack)}
-              undoLabel={getUndoLabel(activeTaskStack)}
-              redoLabel={getRedoLabel(activeTaskStack)}
-              onUndo={handleUndoTasks}
-              onRedo={handleRedoTasks}
-              onTasksChange={handleTasksChange}
-              onRbacDenied={handleRbacDenied}
-            />
-          )}
+          <Suspense fallback={<ModuleLoadingFallback />}>
+            {activeModule === 'warroom' && (
+              <WarRoomLiveStage
+                t={t}
+                org={activeOrg}
+                role={activeRole}
+                tasks={activeTasks}
+                baselineTasks={INITIAL_TASKS_BY_ORG[activeOrg.id] ?? []}
+                persistedCanaryState={canaryByOrg[activeOrg.id] ?? null}
+                onCanaryStateChange={handleWarRoomCanaryChange}
+                onTasksChange={handleTasksChange}
+                onRbacDenied={handleRbacDenied}
+                canUndoHistory={canUndo(activeTaskStack)}
+                canRedoHistory={canRedo(activeTaskStack)}
+                undoLabel={getUndoLabel(activeTaskStack)}
+                redoLabel={getRedoLabel(activeTaskStack)}
+                onUndo={handleUndoTasks}
+                onRedo={handleRedoTasks}
+                onNavigateModule={setActiveModule}
+                syncPeerCount={syncPeerCount}
+                remotePeers={activeRemotePeers}
+                onLocalCursorBroadcast={handleLocalCursorBroadcast}
+              />
+            )}
 
-          {activeModule !== 'sprint' && (
-            <Suspense fallback={<ModuleLoadingFallback />}>
-              {activeModule === 'forecast' && (
+            {activeModule === 'sprint' && (
+              <SprintBoardGanttView
+                t={t}
+                org={activeOrg}
+                role={activeRole}
+                tasks={activeTasks}
+                canUndoHistory={canUndo(activeTaskStack)}
+                canRedoHistory={canRedo(activeTaskStack)}
+                undoLabel={getUndoLabel(activeTaskStack)}
+                redoLabel={getRedoLabel(activeTaskStack)}
+                onUndo={handleUndoTasks}
+                onRedo={handleRedoTasks}
+                onTasksChange={handleTasksChange}
+                onRbacDenied={handleRbacDenied}
+              />
+            )}
+
+            {activeModule === 'forecast' && (
                 <MonteCarloForecastView
                   t={t}
                   org={activeOrg}
@@ -820,8 +938,7 @@ export const App: React.FC = () => {
               {activeModule === 'architecture' && (
                 <ArchitectureProofView t={t} activeOrg={activeOrg} />
               )}
-            </Suspense>
-          )}
+          </Suspense>
         </main>
       </div>
 

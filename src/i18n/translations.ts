@@ -1,6 +1,6 @@
 export type Locale = 'en' | 'vi';
 
-export type ModuleId = 'sprint' | 'forecast' | 'flags' | 'billing' | 'dlq' | 'webhooks' | 'audit' | 'architecture';
+export type ModuleId = 'warroom' | 'sprint' | 'forecast' | 'flags' | 'billing' | 'dlq' | 'webhooks' | 'audit' | 'architecture';
 
 export interface Translations {
   appTagline: string;
@@ -23,6 +23,10 @@ export interface Translations {
     Admin: string;
     Member: string;
     Viewer: string;
+  };
+  warroom: {
+    title: string;
+    subtitle: string;
   };
   sprint: {
     title: string;
@@ -298,6 +302,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     liveMultiTabSync: 'Live Multi-Tab Sync',
     syncPeersConnected: 'tabs synced',
     nav: {
+      warroom: { title: 'War-Room Live', subtitle: 'Canary pipe, drag CPM & multiplayer' },
       sprint: { title: 'Sprint Board & Gantt', subtitle: 'Kanban WIP & Critical Path Method (CPM)' },
       forecast: { title: 'Monte Carlo Forecast', subtitle: '500-run Mulberry32 P50/P85/P95 delivery' },
       flags: { title: 'Flags & A/B Lab', subtitle: 'FNV-1a canary rollout, kill-switch & Z-test SRM' },
@@ -312,6 +317,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       Admin: 'Billing, keys & DLQ replay',
       Member: 'Engineer: sprints & code',
       Viewer: 'Billing Viewer: read-only 403',
+    },
+    warroom: {
+      title: 'Live Multiplayer Engineering War-Room',
+      subtitle: '60fps Canary traffic splitter with Auto-Rollback Circuit Breaker, direct-manipulation drag-and-wire Gantt CPM & live teammate presence.',
     },
     sprint: {
       title: 'Sprint Delivery & Critical Path Gantt',
@@ -585,6 +594,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     liveMultiTabSync: 'Đồng Bộ Đa Tab',
     syncPeersConnected: 'tab kết nối',
     nav: {
+      warroom: { title: 'War-Room Trực Tiếp', subtitle: 'Ống Canary 60fps, kéo Gantt CPM & đồng đội' },
       sprint: { title: 'Bảng Sprint & Gantt', subtitle: 'Kanban giới hạn WIP & Đường găng CPM' },
       forecast: { title: 'Dự Báo Monte Carlo', subtitle: '500 lượt chạy Mulberry32 P50/P85/P95' },
       flags: { title: 'Flags & A/B Lab', subtitle: 'Canary FNV-1a, Kill-Switch & Kiểm định Z-Test SRM' },
@@ -599,6 +609,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       Admin: 'Hóa đơn, khóa & Replay DLQ',
       Member: 'Engineer: tác vụ & sprint',
       Viewer: 'Billing Viewer: chỉ đọc (403)',
+    },
+    warroom: {
+      title: 'Phòng Tác Chiến Kỹ Thuật Đa Người Dùng',
+      subtitle: 'Ống chia lưu lượng Canary 60fps có Auto-Rollback Circuit Breaker, kéo thả Gantt CPM nối dây trực tiếp & con trỏ đồng đội.',
     },
     sprint: {
       title: 'Quản Lý Sprint & Sơ Đồ Gantt Đường Găng (CPM)',

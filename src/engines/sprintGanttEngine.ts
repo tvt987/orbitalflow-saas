@@ -26,6 +26,8 @@ export interface SprintTask {
   storyPoints: number;
   durationDays: number;
   dependencies: string[];
+  /** Optional War-Room SNET (Start No Earlier Than) horizontal drag offset in days */
+  startOffsetDays?: number;
   completedDay?: number;
   tags: string[];
   description?: string;
@@ -207,7 +209,7 @@ export function computeCpmSchedule(tasks: readonly SprintTask[]): CpmScheduleRes
     const task = taskById.get(id)!;
     const duration = Math.max(1, Math.round(task.durationDays));
     const deps = validDeps.get(id) ?? [];
-    let earlyStart = 0;
+    let earlyStart = Math.max(0, Math.round(task.startOffsetDays ?? 0));
     for (const d of deps) {
       earlyStart = Math.max(earlyStart, ef.get(d) ?? 0);
     }
@@ -286,9 +288,17 @@ export function computeCpmSchedule(tasks: readonly SprintTask[]): CpmScheduleRes
     nodes.push(node);
   }
 
-  // Reconstruct primary critical path chain from ES=0 to EF=projectDurationDays
+  // Reconstruct primary critical path chain (supports both ES=0 roots and SNET-constrained critical starts)
   const criticalPathIds: string[] = [];
-  const criticalStarts = nodes.filter((n) => n.isCritical && n.earlyStart === 0);
+  const criticalStarts = nodes
+    .filter(
+      (n) =>
+        n.isCritical &&
+        !n.dependencies.some(
+          (dId) => nodeMap[dId]?.isCritical && nodeMap[dId].earlyFinish === n.earlyStart
+        )
+    )
+    .sort((a, b) => a.earlyStart - b.earlyStart);
   if (criticalStarts.length > 0) {
     let cursor: CpmNode | undefined = criticalStarts[0];
     const visited = new Set<string>();
