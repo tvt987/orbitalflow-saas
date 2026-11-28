@@ -1,6 +1,6 @@
 export type Locale = 'en' | 'vi';
 
-export type ModuleId = 'sprint' | 'forecast' | 'billing' | 'dlq' | 'webhooks' | 'audit' | 'architecture';
+export type ModuleId = 'sprint' | 'forecast' | 'flags' | 'billing' | 'dlq' | 'webhooks' | 'audit' | 'architecture';
 
 export interface Translations {
   appTagline: string;
@@ -254,6 +254,31 @@ export interface Translations {
     kpiReplayed: string;
     kpiAvgLatency: string;
   };
+  flags: {
+    title: string;
+    subtitle: string;
+    canarySectionTitle: string;
+    canarySectionSubtitle: string;
+    bucketTesterTitle: string;
+    bucketTesterSubtitle: string;
+    tenantIdLabel: string;
+    tenantRingLabel: string;
+    killSwitchBtn: string;
+    restoreFlagBtn: string;
+    abSectionTitle: string;
+    abSectionSubtitle: string;
+    presetsLabel: string;
+    controlGroupLabel: string;
+    treatmentGroupLabel: string;
+    visitorsLabel: string;
+    conversionsLabel: string;
+    confidenceLabel: string;
+    srmCheckTitle: string;
+    bellCurveTitle: string;
+    bellCurveSubtitle: string;
+    variantComparisonTitle: string;
+    apiBridgeTitle: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Locale, Translations> = {
@@ -275,6 +300,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     nav: {
       sprint: { title: 'Sprint Board & Gantt', subtitle: 'Kanban WIP & Critical Path Method (CPM)' },
       forecast: { title: 'Monte Carlo Forecast', subtitle: '500-run Mulberry32 P50/P85/P95 delivery' },
+      flags: { title: 'Flags & A/B Lab', subtitle: 'FNV-1a canary rollout, kill-switch & Z-test SRM' },
       billing: { title: 'Usage & Stripe Billing', subtitle: 'Tiered metering, mid-cycle proration & A4 invoice' },
       dlq: { title: 'Webhook DLQ Console', subtitle: 'Stripe/Slack/GitHub HMAC inspector & replay' },
       webhooks: { title: 'API Keys & Webhooks', subtitle: 'Scoped credentials, signing & backoff jitter' },
@@ -517,6 +543,31 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       kpiReplayed: 'Recovered via Replay',
       kpiAvgLatency: 'Avg Response Latency',
     },
+    flags: {
+      title: 'Feature-Flag Canary Rollout & A/B Experiment Lab',
+      subtitle: 'Deterministic 32-bit FNV-1a progressive delivery, RBAC-gated instant kill-switches, Two-Proportion Z-Test, and Pearson Chi-Square SRM detection.',
+      canarySectionTitle: 'Multi-Tenant Feature Flag Canary & Instant Kill-Switch Console',
+      canarySectionSubtitle: 'Progressive tenant rings, 0%–100% rollout sliders, and 1-click emergency traffic shutoff logged to SHA-256 audit ledger.',
+      bucketTesterTitle: 'Deterministic FNV-1a Bucket Hash Tester',
+      bucketTesterSubtitle: 'Evaluate any tenantId + ring live — bit-identical to .NET 10 backend.',
+      tenantIdLabel: 'Tenant ID to Evaluate',
+      tenantRingLabel: 'Simulated Tenant Ring',
+      killSwitchBtn: 'Kill Switch',
+      restoreFlagBtn: 'Restore',
+      abSectionTitle: 'A/B Experiment Two-Proportion Z-Test & SRM Detector',
+      abSectionSubtitle: 'Abramowitz & Stegun Normal CDF significance engine with confidence intervals and Sample Ratio Mismatch guardrails.',
+      presetsLabel: 'Calibrated Experiment Presets',
+      controlGroupLabel: 'Control Variant (A)',
+      treatmentGroupLabel: 'Treatment Variant (B)',
+      visitorsLabel: 'Visitors (n)',
+      conversionsLabel: 'Conversions (x)',
+      confidenceLabel: 'Target Confidence Level',
+      srmCheckTitle: 'Pearson Chi-Square SRM Health Check',
+      bellCurveTitle: 'Normal Distribution Lift & Confidence-Interval Bell Curve',
+      bellCurveSubtitle: 'Sampling distribution of relative lift % vs 0% null-effect line (H0) and two-tailed significance region.',
+      variantComparisonTitle: 'Variant Conversion Rate & Traffic Split Comparison',
+      apiBridgeTitle: '.NET 10 Statistical & FNV-1a Parity Contract',
+    },
   },
   vi: {
     appTagline: 'Nền Tảng Điều Hành SaaS Đa Tổ Chức',
@@ -536,6 +587,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     nav: {
       sprint: { title: 'Bảng Sprint & Gantt', subtitle: 'Kanban giới hạn WIP & Đường găng CPM' },
       forecast: { title: 'Dự Báo Monte Carlo', subtitle: '500 lượt chạy Mulberry32 P50/P85/P95' },
+      flags: { title: 'Flags & A/B Lab', subtitle: 'Canary FNV-1a, Kill-Switch & Kiểm định Z-Test SRM' },
       billing: { title: 'Đo Lường & Hóa Đơn Stripe', subtitle: 'Bậc thang API, proration giữa kỳ & hóa đơn A4' },
       dlq: { title: 'Hàng Đợi Webhook DLQ', subtitle: 'Kiểm tra HMAC Stripe/Slack/GitHub & Replay' },
       webhooks: { title: 'API Key & Webhooks', subtitle: 'API Key phân quyền, ký HMAC & lịch backoff' },
@@ -777,6 +829,31 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       kpiDlq: 'Đang Chờ DLQ',
       kpiReplayed: 'Đã Khôi Phục Replay',
       kpiAvgLatency: 'Độ Trễ Trung Bình',
+    },
+    flags: {
+      title: 'Phòng Lab Canary Feature Flags & Thử Nghiệm A/B',
+      subtitle: 'Phân phối FNV-1a 32-bit tất định theo vòng Tenant, Kill-Switch tức thì phân quyền RBAC, kiểm định Z-Test 2 tỷ lệ và phát hiện sai lệch SRM.',
+      canarySectionTitle: 'Bảng Điều Khiển Canary Feature Flag & Kill-Switch Tức Thì',
+      canarySectionSubtitle: 'Vòng triển khai Tenant, thanh trượt 0%–100% và nút ngắt lưu lượng khẩn cấp ghi chuỗi băm SHA-256.',
+      bucketTesterTitle: 'Trình Kiểm Tra Băm FNV-1a Tất Định',
+      bucketTesterSubtitle: 'Nhập bất kỳ tenantId nào để kiểm tra nhóm CONTROL / TREATMENT khớp .NET 10.',
+      tenantIdLabel: 'Mã Tenant cần kiểm tra',
+      tenantRingLabel: 'Vòng Tenant giả lập',
+      killSwitchBtn: 'Kill Switch',
+      restoreFlagBtn: 'Khôi phục',
+      abSectionTitle: 'Kiểm Định Thống Kê A/B (Z-Test Hai Tỷ Lệ & SRM)',
+      abSectionSubtitle: 'Tính phân phối chuẩn Abramowitz & Stegun không thư viện ngoài kèm khoảng tin cậy và cảnh báo SRM.',
+      presetsLabel: 'Kịch Bản Thử Nghiệm Chuẩn Hóa',
+      controlGroupLabel: 'Nhóm Đối Chứng (Control A)',
+      treatmentGroupLabel: 'Nhóm Thử Nghiệm (Treatment B)',
+      visitorsLabel: 'Lượt truy cập (n)',
+      conversionsLabel: 'Chuyển đổi (x)',
+      confidenceLabel: 'Mức Độ Tin Cậy Mục Tiêu',
+      srmCheckTitle: 'Kiểm Tra Sai Lệch Tỷ Lệ Mẫu (Pearson Chi-Square SRM)',
+      bellCurveTitle: 'Đường Cong Chuẩn Phân Phối Lift % & Khoảng Tin Cậy',
+      bellCurveSubtitle: 'Phân phối lấy mẫu mức tăng trưởng tương đối so với mốc vô hiệu 0% (H0) và vùng bác bỏ hai phía.',
+      variantComparisonTitle: 'So Sánh Tỷ Lệ Chuyển Đổi & Cân Bằng Lưu Lượng',
+      apiBridgeTitle: 'Hợp Đồng Đồng Nhất Backend .NET 10',
     },
   },
 };

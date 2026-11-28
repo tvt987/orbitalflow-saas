@@ -18,6 +18,9 @@ export default defineConfig({
           if (id.includes('/src/engines/monteCarloSprintEngine') || id.includes('/src/components/MonteCarloForecastView')) {
             return 'module-forecast';
           }
+          if (id.includes('/src/engines/featureFlagsEngine') || id.includes('/src/components/FeatureFlagsExperimentLab')) {
+            return 'module-flags-ab';
+          }
           if (id.includes('/src/components/WebhookDlqConsole')) {
             return 'module-webhook-dlq';
           }

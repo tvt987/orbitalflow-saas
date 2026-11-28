@@ -26,7 +26,7 @@ interface CommandPaletteProps {
   onQuickExportAudit: () => void;
 }
 
-const MODULES: ModuleId[] = ['sprint', 'forecast', 'billing', 'dlq', 'webhooks', 'audit', 'architecture'];
+const MODULES: ModuleId[] = ['sprint', 'forecast', 'flags', 'billing', 'dlq', 'webhooks', 'audit', 'architecture'];
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
   open,

@@ -14,6 +14,7 @@ import {
   ChevronRightIcon,
   CloseIcon,
   DlqQueueIcon,
+  FlagExperimentIcon,
   KanbanIcon,
   LockIcon,
   ServerArchIcon,
@@ -43,6 +44,7 @@ interface SidebarProps {
 const MODULE_ICONS: Record<ModuleId, React.FC<{ className?: string }>> = {
   sprint: KanbanIcon,
   forecast: TrendingChartIcon,
+  flags: FlagExperimentIcon,
   billing: BillingIcon,
   dlq: DlqQueueIcon,
   webhooks: WebhookKeyIcon,
@@ -53,6 +55,7 @@ const MODULE_ICONS: Record<ModuleId, React.FC<{ className?: string }>> = {
 const MODULE_LIST: ModuleId[] = [
   'sprint',
   'forecast',
+  'flags',
   'billing',
   'dlq',
   'webhooks',
@@ -99,7 +102,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     color: 'var(--brand-primary)',
                   }}
                 >
-                  v3.0
+                  v4.0
                 </span>
               </div>
               <p className="text-[11px] truncate" style={{ color: 'var(--ink-muted)' }}>
@@ -321,6 +324,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         }}
                       >
                         500x
+                      </span>
+                    )}
+                    {mod === 'flags' && (
+                      <span
+                        className="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-semibold shrink-0"
+                        style={{
+                          backgroundColor: 'var(--emerald-bg)',
+                          color: 'var(--emerald-fg)',
+                        }}
+                      >
+                        A/B
                       </span>
                     )}
                   </div>

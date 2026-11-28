@@ -27,7 +27,7 @@ app.MapGet("/health", () => Results.Ok(new
 {
     status = "healthy",
     service = "OrbitalFlow.Api",
-    version = "3.0.0",
+    version = "4.0.0",
     runtime = ".NET 10",
     timestampUtc = DateTimeOffset.UtcNow
 }))
@@ -349,6 +349,166 @@ app.MapPost("/api/v1/webhooks/dlq/{eventId}/replay", (
 })
 .WithName("ReplayWebhookDlqEvent")
 .WithTags("Webhook DLQ Replay");
+
+// POST /api/v1/experiments/evaluate — Two-Proportion Z-Test, Lift %, CI, Pearson Chi-Square SRM & Optional FNV-1a Canary Bucket
+app.MapPost("/api/v1/experiments/evaluate", (ExperimentEvaluateRequest req, InMemoryTenantStore store) =>
+{
+    if (req.ControlVisitors < 1 || req.TreatmentVisitors < 1)
+    {
+        return Results.BadRequest(new
+        {
+            error = "VALIDATION_FAILED",
+            message = "ControlVisitors and TreatmentVisitors must each be at least 1."
+        });
+    }
+
+    if (req.ControlConversions < 0 || req.ControlConversions > req.ControlVisitors ||
+        req.TreatmentConversions < 0 || req.TreatmentConversions > req.TreatmentVisitors)
+    {
+        return Results.BadRequest(new
+        {
+            error = "VALIDATION_FAILED",
+            message = "Conversions must be between 0 and the corresponding variant visitor count."
+        });
+    }
+
+    if (req.ConfidenceLevel is not (90 or 95 or 99))
+    {
+        return Results.BadRequest(new
+        {
+            error = "VALIDATION_FAILED",
+            message = "ConfidenceLevel must be 90, 95, or 99."
+        });
+    }
+
+    if (req.ExpectedTreatmentRatio is < 0.05 or > 0.95)
+    {
+        return Results.BadRequest(new
+        {
+            error = "VALIDATION_FAILED",
+            message = "ExpectedTreatmentRatio must be between 0.05 and 0.95."
+        });
+    }
+
+    var experiment = FeatureFlagsExperimentEngine.EvaluateAbExperiment(new AbExperimentInput(
+        ControlVisitors: req.ControlVisitors,
+        ControlConversions: req.ControlConversions,
+        TreatmentVisitors: req.TreatmentVisitors,
+        TreatmentConversions: req.TreatmentConversions,
+        ConfidenceLevel: req.ConfidenceLevel,
+        ExpectedTreatmentRatio: req.ExpectedTreatmentRatio));
+
+    CanaryEvaluationResult? canaryBucket = null;
+    if (!string.IsNullOrWhiteSpace(req.FlagKey) && !string.IsNullOrWhiteSpace(req.TenantId))
+    {
+        var existingFlag = store.GetFeatureFlag(req.FlagKey);
+        canaryBucket = FeatureFlagsExperimentEngine.EvaluateCanaryBucket(new CanaryEvaluationInput(
+            FlagKey: req.FlagKey,
+            TenantId: req.TenantId,
+            TenantRing: req.TenantRing ?? "enterprise_ga",
+            TargetRing: req.TargetRing ?? existingFlag?.TargetRing ?? "enterprise_ga",
+            RolloutPercent: req.RolloutPercent ?? existingFlag?.RolloutPercent ?? 50,
+            Killed: req.Killed ?? existingFlag?.Killed ?? false));
+    }
+
+    return Results.Ok(new ExperimentEvaluateResponse(experiment, canaryBucket));
+})
+.WithName("EvaluateAbExperiment")
+.WithTags("Feature Flags & Experiments");
+
+// GET /api/v1/flags — List enterprise feature flags & canary configurations
+app.MapGet("/api/v1/flags", (InMemoryTenantStore store) =>
+{
+    var flags = store.ListFeatureFlags();
+    return Results.Ok(new
+    {
+        count = flags.Count,
+        killedCount = flags.Count(f => f.Killed),
+        flags
+    });
+})
+.WithName("ListFeatureFlags")
+.WithTags("Feature Flags & Experiments");
+
+// POST /api/v1/flags/{flagKey}/kill-switch — RBAC-enforced 1-click Instant Kill-Switch (Owner/Admin only)
+app.MapPost("/api/v1/flags/{flagKey}/kill-switch", (
+    string flagKey,
+    HttpContext ctx,
+    InMemoryTenantStore store,
+    FlagKillSwitchRequest? req) =>
+{
+    var existingFlag = store.GetFeatureFlag(flagKey);
+    if (existingFlag is null)
+    {
+        return Results.NotFound(new
+        {
+            error = "FLAG_NOT_FOUND",
+            message = $"Feature flag '{flagKey}' does not exist."
+        });
+    }
+
+    var headerTenant = ctx.Request.Headers["X-Tenant-Id"].FirstOrDefault();
+    var targetTenantId = string.IsNullOrWhiteSpace(headerTenant) ? "org-acme" : headerTenant.Trim();
+    var tenant = store.GetTenant(targetTenantId);
+    if (tenant is null)
+    {
+        return Results.NotFound(new
+        {
+            error = "TENANT_NOT_FOUND",
+            message = $"Tenant '{targetTenantId}' does not exist."
+        });
+    }
+
+    var headerRole = ctx.Request.Headers["X-Role"].FirstOrDefault() ?? "Viewer";
+    var actor = ctx.Request.Headers["X-Actor"].FirstOrDefault() ?? tenant.PrimaryActor;
+
+    var policy = RbacPolicyEvaluator.Evaluate(targetTenantId, tenant.Id, headerRole, "flag:manage");
+    if (!policy.Allowed)
+    {
+        store.RecordAudit(
+            tenant.Id,
+            actor,
+            policy.Role,
+            "rbac.denied.flag:manage",
+            "governance",
+            existingFlag.Key,
+            "denied",
+            policy.Message);
+
+        var deniedPayload = new PolicyErrorResponse(
+            Error: "Forbidden",
+            ReasonCode: policy.ReasonCode,
+            Message: policy.Message,
+            RequiredRoles: policy.RequiredRoles);
+
+        return Results.Json(deniedPayload, statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    var (updated, prevRollout, auditEntry) = store.TriggerFlagKillSwitch(
+        existingFlag.Key,
+        tenant.Id,
+        actor,
+        policy.Role,
+        req?.Reason);
+
+    if (updated is null || auditEntry is null)
+    {
+        return Results.NotFound(new { error = "FLAG_NOT_FOUND", message = $"Feature flag '{flagKey}' does not exist." });
+    }
+
+    return Results.Ok(new FlagKillSwitchResponse(
+        FlagKey: updated.Key,
+        Name: updated.Name,
+        PreviousRolloutPercent: prevRollout,
+        RolloutPercent: updated.RolloutPercent,
+        Killed: updated.Killed,
+        UpdatedAtUtc: updated.UpdatedAtUtc,
+        TriggeredByRole: policy.Role,
+        AuditEntryId: auditEntry.Id,
+        AuditHash: auditEntry.Hash));
+})
+.WithName("TriggerFeatureFlagKillSwitch")
+.WithTags("Feature Flags & Experiments");
 
 app.Run();
 

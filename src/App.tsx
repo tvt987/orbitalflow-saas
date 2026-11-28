@@ -22,6 +22,7 @@ import {
   saveAuditLedger,
   verifyAuditChain,
 } from './engines/auditLedgerEngine';
+import type { FeatureFlagConfig } from './engines/featureFlagsEngine';
 import {
   type MultiTabSyncClient,
   createMultiTabSyncClient,
@@ -58,6 +59,11 @@ import { type Locale, type ModuleId, TRANSLATIONS } from './i18n/translations';
 // Code-split secondary enterprise modules via React.lazy
 const MonteCarloForecastView = React.lazy(() =>
   import('./components/MonteCarloForecastView').then((m) => ({ default: m.MonteCarloForecastView }))
+);
+const FeatureFlagsExperimentLab = React.lazy(() =>
+  import('./components/FeatureFlagsExperimentLab').then((m) => ({
+    default: m.FeatureFlagsExperimentLab,
+  }))
 );
 const WebhookDlqConsole = React.lazy(() =>
   import('./components/WebhookDlqConsole').then((m) => ({ default: m.WebhookDlqConsole }))
@@ -143,6 +149,7 @@ export const App: React.FC = () => {
   const [apiKeys, setApiKeys] = useState<ScopedApiKeyRecord[]>(buildInitialApiKeys);
   const [webhooks, setWebhooks] = useState<WebhookDeliveryRecord[]>(buildInitialWebhooks);
   const [dlqEvents, setDlqEvents] = useState<WebhookDlqEvent[]>(buildInitialDlqEvents);
+  const [persistedFlags, setPersistedFlags] = useState<FeatureFlagConfig[] | null>(null);
   const [auditEntries, setAuditEntries] = useState<AuditLedgerEntry[]>(() =>
     loadAuditLedger(INITIAL_AUDIT_SEED)
   );
@@ -721,6 +728,27 @@ export const App: React.FC = () => {
                   t={t}
                   org={activeOrg}
                   tasks={activeTasks}
+                />
+              )}
+
+              {activeModule === 'flags' && (
+                <FeatureFlagsExperimentLab
+                  t={t}
+                  org={activeOrg}
+                  role={activeRole}
+                  persistedFlags={persistedFlags}
+                  onFlagsStateChange={setPersistedFlags}
+                  onLogFlagAudit={(action, target, detail) => {
+                    recordAudit({
+                      action,
+                      category: action.includes('kill_switch') ? 'security' : 'delivery',
+                      target,
+                      outcome: 'allowed',
+                      detail,
+                    });
+                    showToast('info', detail);
+                  }}
+                  onRbacDenied={handleRbacDenied}
                 />
               )}
 

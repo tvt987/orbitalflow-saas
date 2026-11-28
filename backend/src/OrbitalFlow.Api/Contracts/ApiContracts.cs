@@ -1,3 +1,5 @@
+using OrbitalFlow.Domain.Services;
+
 namespace OrbitalFlow.Api.Contracts;
 
 public sealed record CreateIssueRequest(
@@ -69,3 +71,35 @@ public sealed record WebhookDlqReplayResponse(
     bool SignatureVerified,
     int AttemptCount,
     string ReplayedByRole);
+
+public sealed record ExperimentEvaluateRequest(
+    int ControlVisitors,
+    int ControlConversions,
+    int TreatmentVisitors,
+    int TreatmentConversions,
+    int ConfidenceLevel = 95,
+    double ExpectedTreatmentRatio = 0.5,
+    string? FlagKey = null,
+    string? TenantId = null,
+    string? TenantRing = null,
+    string? TargetRing = null,
+    int? RolloutPercent = null,
+    bool? Killed = null);
+
+public sealed record ExperimentEvaluateResponse(
+    AbExperimentResult Experiment,
+    CanaryEvaluationResult? CanaryBucket);
+
+public sealed record FlagKillSwitchRequest(
+    string? Reason = null);
+
+public sealed record FlagKillSwitchResponse(
+    string FlagKey,
+    string Name,
+    int PreviousRolloutPercent,
+    int RolloutPercent,
+    bool Killed,
+    string UpdatedAtUtc,
+    string TriggeredByRole,
+    string AuditEntryId,
+    string AuditHash);

@@ -56,6 +56,7 @@ public static class RbacPolicyEvaluator
             "webhook:manage",
             "webhook:replay",
             "webhook:dlq_replay",
+            "flag:manage",
             "audit:read",
             "audit:export",
             "member:manage"
@@ -77,6 +78,7 @@ public static class RbacPolicyEvaluator
             "webhook:manage",
             "webhook:replay",
             "webhook:dlq_replay",
+            "flag:manage",
             "audit:read",
             "audit:export",
             "org:settings",

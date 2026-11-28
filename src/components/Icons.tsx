@@ -235,3 +235,27 @@ export const ShieldUserIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) =
     <path d="M8.8 15.5c.8-1.4 2-2.1 3.2-2.1s2.4.7 3.2 2.1" />
   </svg>
 );
+
+export const FlagExperimentIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M4 21V4" />
+    <path d="M4 4h11l-1.8 4.2L15 12.5H4" />
+    <circle cx="18.5" cy="17.5" r="3" />
+    <path d="M18.5 13.5v1" />
+  </svg>
+);
+
+export const PowerOffIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
+    <line x1="12" y1="2" x2="12" y2="12" />
+  </svg>
+);
+
+export const FlaskBeakerIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M9 3h6" />
+    <path d="M10 3v5.4l-5.2 9.1A2 2 0 0 0 6.5 20.5h11a2 2 0 0 0 1.7-3L14 8.4V3" />
+    <path d="M7.5 15h9" />
+  </svg>
+);

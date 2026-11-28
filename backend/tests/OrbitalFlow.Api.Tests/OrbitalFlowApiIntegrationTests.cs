@@ -45,7 +45,7 @@ public sealed class OrbitalFlowApiIntegrationTests : IClassFixture<WebApplicatio
 
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("healthy", doc.RootElement.GetProperty("status").GetString());
-        Assert.Equal("3.0.0", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("4.0.0", doc.RootElement.GetProperty("version").GetString());
         Assert.Equal(".NET 10", doc.RootElement.GetProperty("runtime").GetString());
     }
 
@@ -66,6 +66,9 @@ public sealed class OrbitalFlowApiIntegrationTests : IClassFixture<WebApplicatio
         Assert.True(paths.TryGetProperty("/api/v1/tenants/{tenantId}/audit/verify", out _));
         Assert.True(paths.TryGetProperty("/api/v1/sprints/forecast", out _));
         Assert.True(paths.TryGetProperty("/api/v1/webhooks/dlq/{eventId}/replay", out _));
+        Assert.True(paths.TryGetProperty("/api/v1/experiments/evaluate", out _));
+        Assert.True(paths.TryGetProperty("/api/v1/flags", out _));
+        Assert.True(paths.TryGetProperty("/api/v1/flags/{flagKey}/kill-switch", out _));
     }
 
     [Fact]

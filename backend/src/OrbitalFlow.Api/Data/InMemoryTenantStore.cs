@@ -12,6 +12,7 @@ public sealed class InMemoryTenantStore
     private readonly ConcurrentDictionary<string, List<SprintIssue>> _issuesByTenant = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, List<AuditEntry>> _auditByTenant = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, WebhookDlqEvent> _dlqEvents = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, FeatureFlagRule> _featureFlags = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, object> _locks = new(StringComparer.OrdinalIgnoreCase);
 
     public InMemoryTenantStore()
@@ -212,6 +213,58 @@ public sealed class InMemoryTenantStore
                 $"Replayed {current.Provider.ToUpperInvariant()} DLQ event {current.EventType} ({current.Id}) -> HTTP 200 OK with fresh HMAC-SHA256 signature (t={ts}).");
 
             return (updated, signed, verify.Valid);
+        }
+    }
+
+    public IReadOnlyList<FeatureFlagRule> ListFeatureFlags() =>
+        _featureFlags.Values.OrderBy(f => f.Key, StringComparer.Ordinal).ToList();
+
+    public FeatureFlagRule? GetFeatureFlag(string flagKey) =>
+        _featureFlags.TryGetValue(flagKey.Trim(), out var flag) ? flag : null;
+
+    public (FeatureFlagRule? Updated, int PreviousRolloutPercent, AuditEntry? AuditEntry) TriggerFlagKillSwitch(
+        string flagKey,
+        string tenantId,
+        string actor,
+        string role,
+        string? reason = null)
+    {
+        var key = flagKey.Trim();
+        if (!_featureFlags.TryGetValue(key, out _))
+        {
+            return (null, 0, null);
+        }
+
+        var gate = GetLock(tenantId);
+        lock (gate)
+        {
+            if (!_featureFlags.TryGetValue(key, out var current))
+            {
+                return (null, 0, null);
+            }
+
+            var prevRollout = current.RolloutPercent;
+            var nowUtc = DateTimeOffset.UtcNow.ToString("O");
+            var updated = current with
+            {
+                LastActiveRolloutPercent = prevRollout > 0 ? prevRollout : current.LastActiveRolloutPercent,
+                RolloutPercent = 0,
+                Killed = true,
+                UpdatedAtUtc = nowUtc
+            };
+            _featureFlags[current.Key] = updated;
+
+            var audit = AppendAuditInternal(
+                tenantId,
+                actor,
+                role,
+                "flag.kill_switch_activated",
+                "security",
+                current.Key,
+                "allowed",
+                $"Instant Kill-Switch activated on '{current.Key}': dropped rollout from {prevRollout}% to 0%.{(string.IsNullOrWhiteSpace(reason) ? string.Empty : $" Reason: {reason.Trim()}")}");
+
+            return (updated, prevRollout, audit);
         }
     }
 
@@ -431,6 +484,63 @@ public sealed class InMemoryTenantStore
             latencyMs: 5000,
             timestampUnix: 1795780600,
             failureReason: "Singapore POS cluster ingress timed out during peak traffic.");
+
+        SeedFeatureFlags();
+    }
+
+    private void SeedFeatureFlags()
+    {
+        var seeded = new[]
+        {
+            new FeatureFlagRule(
+                Key: "redis-lua-voucher-engine",
+                Name: "Atomic Redis Lua Voucher Engine",
+                Description: "Replaces multi-roundtrip locks with atomic SET NX PX + Lua release eliminating voucher double-spend at 5,000+ RPS.",
+                OwnerTeam: "Platform Core",
+                RolloutPercent: 50,
+                LastActiveRolloutPercent: 50,
+                TargetRing: "enterprise_ga",
+                Killed: false,
+                UpdatedAtUtc: "2026-11-28T06:15:00.000Z",
+                LinkedExperimentId: "exp_voucher_checkout_v4"),
+            new FeatureFlagRule(
+                Key: "ai-sprint-copilot-v2",
+                Name: "AI Sprint Copilot v2 (Hybrid RAG)",
+                Description: "Combines BM25 + semantic vector retrieval for automated story-point risk estimation with <120ms p99 inference.",
+                OwnerTeam: "Applied AI",
+                RolloutPercent: 25,
+                LastActiveRolloutPercent: 25,
+                TargetRing: "beta_partners",
+                Killed: false,
+                UpdatedAtUtc: "2026-11-28T05:40:00.000Z",
+                LinkedExperimentId: "exp_copilot_acceptance"),
+            new FeatureFlagRule(
+                Key: "stripe-tiered-proration",
+                Name: "Stripe Tiered Proration Engine",
+                Description: "Exact integer-cent graduated usage metering and mid-cycle seat proration with idempotent invoice webhooks.",
+                OwnerTeam: "FinOps Billing",
+                RolloutPercent: 80,
+                LastActiveRolloutPercent: 80,
+                TargetRing: "enterprise_ga",
+                Killed: false,
+                UpdatedAtUtc: "2026-11-28T04:55:00.000Z",
+                LinkedExperimentId: "exp_checkout_upgrade_v4"),
+            new FeatureFlagRule(
+                Key: "zero-downtime-schema-v4",
+                Name: "Zero-Downtime PostgreSQL RLS v4",
+                Description: "Dual-write tenant partition migration with FORCE ROW LEVEL SECURITY predicate verification in hot transactions.",
+                OwnerTeam: "Data Infra",
+                RolloutPercent: 15,
+                LastActiveRolloutPercent: 15,
+                TargetRing: "internal_dogfood",
+                Killed: false,
+                UpdatedAtUtc: "2026-11-28T03:20:00.000Z")
+        };
+
+        foreach (var flag in seeded)
+        {
+            _featureFlags[flag.Key] = flag;
+        }
     }
 
     private void SeedDlqEvent(

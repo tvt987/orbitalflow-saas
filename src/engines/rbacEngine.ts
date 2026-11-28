@@ -21,6 +21,7 @@ export type Capability =
   | 'webhook:manage'
   | 'webhook:replay'
   | 'webhook:dlq_replay'
+  | 'flag:manage'
   | 'audit:read'
   | 'audit:export'
   | 'org:settings'
@@ -61,6 +62,7 @@ export const CAPABILITY_CATALOG: readonly CapabilityDescriptor[] = [
   { capability: 'webhook:manage', domain: 'security', labelEn: 'Edit webhook endpoints & secrets', labelVi: 'Cấu hình endpoint & khóa webhook', mutating: true },
   { capability: 'webhook:replay', domain: 'security', labelEn: 'Replay webhook test dispatches', labelVi: 'Gửi lại webhook thử nghiệm', mutating: true },
   { capability: 'webhook:dlq_replay', domain: 'security', labelEn: 'Replay Dead-Letter Queue (DLQ) events', labelVi: 'Gửi lại hàng đợi lỗi Webhook (DLQ)', mutating: true },
+  { capability: 'flag:manage', domain: 'delivery', labelEn: 'Modify canary feature flags & kill-switch', labelVi: 'Điều chỉnh Canary Feature Flag & Kill-Switch', mutating: true },
   { capability: 'audit:read', domain: 'governance', labelEn: 'Read immutable audit ledger', labelVi: 'Xem sổ cái kiểm toán bất biến', mutating: false },
   { capability: 'audit:export', domain: 'governance', labelEn: 'Export audit ledger CSV/JSON', labelVi: 'Xuất sổ cái kiểm toán CSV/JSON', mutating: true },
   { capability: 'org:settings', domain: 'governance', labelEn: 'Modify tenant security settings', labelVi: 'Cấu hình bảo mật tổ chức', mutating: true },
@@ -84,6 +86,7 @@ export const ROLE_PERMISSION_MATRIX: Record<RbacRole, ReadonlySet<Capability>> =
     'webhook:manage',
     'webhook:replay',
     'webhook:dlq_replay',
+    'flag:manage',
     'audit:read',
     'audit:export',
     'org:settings',
@@ -105,6 +108,7 @@ export const ROLE_PERMISSION_MATRIX: Record<RbacRole, ReadonlySet<Capability>> =
     'webhook:manage',
     'webhook:replay',
     'webhook:dlq_replay',
+    'flag:manage',
     'audit:read',
     'audit:export',
     'member:manage',
