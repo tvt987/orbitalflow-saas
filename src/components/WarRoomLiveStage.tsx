@@ -21,6 +21,12 @@ import {
   startCanary500SpikeBurst,
   toggleDependency,
 } from '../engines/warRoomLiveEngine';
+import {
+  computeDampFactor,
+  createFpsTelemetryTracker,
+  formatFpsTelemetry,
+  shouldRunRafLoop,
+} from '../engines/studioMotion';
 import type { ModuleId, Translations } from '../i18n/translations';
 import {
   AlertTriangleIcon,
@@ -68,6 +74,9 @@ interface WarRoomLiveStageProps {
   syncPeerCount: number;
   remotePeers: readonly RemotePeerCursorInput[];
   onLocalCursorBroadcast?: (xNorm: number, yNorm: number, actionBadge: string) => void;
+  isPaused?: boolean;
+  onTogglePause?: () => void;
+  resetSignal?: number;
 }
 
 interface TrafficParticle {
@@ -170,11 +179,25 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
   syncPeerCount,
   remotePeers,
   onLocalCursorBroadcast,
+  isPaused: externalPaused,
+  onTogglePause,
+  resetSignal = 0,
 }) => {
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ganttTimelineRef = useRef<HTMLDivElement | null>(null);
+  const fpsPillRef = useRef<HTMLSpanElement | null>(null);
+  const [internalPaused, setInternalPaused] = useState(false);
+  const isPaused = externalPaused ?? internalPaused;
+  const handleTogglePause = useCallback(() => {
+    if (onTogglePause) onTogglePause();
+    else setInternalPaused((p) => !p);
+  }, [onTogglePause]);
+  const pausedRef = useRef(isPaused);
+  pausedRef.current = isPaused;
+  const pipeSyncRef = useRef<(() => void) | null>(null);
+  const cursorSyncRef = useRef<(() => void) | null>(null);
 
   const [canvasDims, setCanvasDims] = useState<{ w: number; h: number }>({ w: 980, h: 280 });
   const [timelineWidth, setTimelineWidth] = useState(560);
@@ -442,21 +465,39 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
     }
 
     let rafId = 0;
-    let lastTs = performance.now();
+    let lastTs = 0;
+    let isDocHidden = typeof document !== 'undefined' ? document.hidden : false;
+    let isCanvasVisible = true;
+    const reducedMotionQuery =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    let reducedMotion = reducedMotionQuery?.matches ?? false;
+    const onReducedMotionChange = (ev: MediaQueryListEvent) => {
+      reducedMotion = ev.matches;
+    };
+    reducedMotionQuery?.addEventListener?.('change', onReducedMotionChange);
+    const fpsTracker = createFpsTelemetryTracker(500);
+    const setFpsPill = (text: string) => {
+      if (fpsPillRef.current && fpsPillRef.current.textContent !== text) {
+        fpsPillRef.current.textContent = text;
+      }
+    };
 
-    const drawFrame = (now: number) => {
-      const dt = Math.min(0.05, Math.max(0.004, (now - lastTs) / 1000));
+    const paintFrame = (now: number, advanceClock: boolean) => {
+      const rawDt = !advanceClock || lastTs === 0 ? 0 : Math.min((now - lastTs) / 1000, 0.05);
+      const dt = reducedMotion ? rawDt * 0.25 : rawDt;
       lastTs = now;
 
       const st = canaryStateRef.current;
       const isTripped = st.circuitState === 'OPEN_AUTO_ROLLED_BACK';
       const isDegraded = st.circuitState === 'DEGRADED_WARN';
 
-      // Smooth spring interpolation for valve angle & physical circuit gate
+      // Frame-rate-independent smooth spring interpolation for valve angle & circuit gate
       const targetRollout = isTripped ? 0 : st.rolloutPct;
-      visualRollout += (targetRollout - visualRollout) * Math.min(1, dt * 11);
+      visualRollout += (targetRollout - visualRollout) * computeDampFactor(11, Math.max(dt, 1 / 120));
       const targetGate = isTripped ? 1 : 0;
-      valveGateClosed += (targetGate - valveGateClosed) * Math.min(1, dt * 14);
+      valveGateClosed += (targetGate - valveGateClosed) * computeDampFactor(14, Math.max(dt, 1 / 120));
       shockwavePhase = (shockwavePhase + dt * 1.55) % 1;
 
       // 1. Background Obsidian Instrument Grid
@@ -1071,11 +1112,71 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
         ctx.restore();
       }
 
+      if (advanceClock) {
+        const sample = fpsTracker.sample(now);
+        if (sample) {
+          setFpsPill(sample.label);
+        }
+      }
+    };
+
+    const drawFrame = (now: number) => {
+      if (!shouldRunRafLoop(isDocHidden, isCanvasVisible, pausedRef.current)) {
+        rafId = 0;
+        return;
+      }
+      paintFrame(now, true);
       rafId = window.requestAnimationFrame(drawFrame);
     };
 
-    rafId = window.requestAnimationFrame(drawFrame);
-    return () => window.cancelAnimationFrame(rafId);
+    const syncPipeLoop = () => {
+      if (shouldRunRafLoop(isDocHidden, isCanvasVisible, pausedRef.current)) {
+        if (!rafId) {
+          lastTs = 0;
+          fpsTracker.reset();
+          rafId = window.requestAnimationFrame(drawFrame);
+        }
+      } else {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        lastTs = 0;
+        fpsTracker.reset();
+        paintFrame(performance.now(), false);
+        setFpsPill(formatFpsTelemetry(0, 0, true));
+      }
+    };
+
+    pipeSyncRef.current = syncPipeLoop;
+
+    const onVisibilityChange = () => {
+      isDocHidden = document.hidden;
+      syncPipeLoop();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    const io =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              isCanvasVisible = entries[0]?.isIntersecting ?? true;
+              syncPipeLoop();
+            },
+            { threshold: 0.05 }
+          )
+        : null;
+    io?.observe(canvas);
+
+    paintFrame(performance.now(), false);
+    syncPipeLoop();
+    return () => {
+      pipeSyncRef.current = null;
+      window.cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      io?.disconnect();
+      reducedMotionQuery?.removeEventListener?.('change', onReducedMotionChange);
+    };
   }, [canvasDims.w, canvasDims.h]);
 
   // ============================================================================
@@ -1306,11 +1407,31 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
     setCursorMeta(initial);
 
     let rafId = 0;
-    const startTs = performance.now() - 1600;
+    let lastTs = 0;
+    let elapsedSec = 1.6;
     let lastBadgeSync = 0;
+    let isDocHidden = typeof document !== 'undefined' ? document.hidden : false;
+    let isHostVisible = true;
+    const reducedMotionQuery =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    let reducedMotion = reducedMotionQuery?.matches ?? false;
+    const onReducedMotionChange = (ev: MediaQueryListEvent) => {
+      reducedMotion = ev.matches;
+      syncCursorLoop();
+    };
+    reducedMotionQuery?.addEventListener?.('change', onReducedMotionChange);
 
     const tick = (now: number) => {
-      const elapsedSec = (now - startTs) / 1000;
+      if (!shouldRunRafLoop(isDocHidden, isHostVisible, pausedRef.current || reducedMotion)) {
+        rafId = 0;
+        return;
+      }
+      const dt = lastTs === 0 ? 0 : Math.min((now - lastTs) / 1000, 0.05);
+      lastTs = now;
+      elapsedSec += dt;
+
       const computed = computeMultiplayerCursors(
         elapsedSec,
         ghostsEnabled,
@@ -1340,9 +1461,61 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
       rafId = window.requestAnimationFrame(tick);
     };
 
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
+    const syncCursorLoop = () => {
+      if (shouldRunRafLoop(isDocHidden, isHostVisible, pausedRef.current || reducedMotion)) {
+        if (!rafId) {
+          lastTs = 0;
+          rafId = window.requestAnimationFrame(tick);
+        }
+      } else if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+        lastTs = 0;
+      }
+    };
+
+    cursorSyncRef.current = syncCursorLoop;
+
+    const onVisibilityChange = () => {
+      isDocHidden = document.hidden;
+      syncCursorLoop();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    const hostEl = stageContainerRef.current;
+    const io =
+      typeof IntersectionObserver !== 'undefined' && hostEl
+        ? new IntersectionObserver(
+            (entries) => {
+              isHostVisible = entries[0]?.isIntersecting ?? true;
+              syncCursorLoop();
+            },
+            { threshold: 0.05 }
+          )
+        : null;
+    if (hostEl) io?.observe(hostEl);
+
+    syncCursorLoop();
+    return () => {
+      cursorSyncRef.current = null;
+      window.cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      io?.disconnect();
+      reducedMotionQuery?.removeEventListener?.('change', onReducedMotionChange);
+    };
   }, [ghostsEnabled, remotePeers.length, canaryState.circuitState, deliveryImpact.cpmSlipDays]);
+
+  useEffect(() => {
+    pipeSyncRef.current?.();
+    cursorSyncRef.current?.();
+  }, [isPaused]);
+
+  useEffect(() => {
+    if (resetSignal > 0 && canMutate) {
+      handleResetSchedule();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetSignal]);
 
   const handleStagePointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1470,6 +1643,38 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
             >
               v5.0
             </span>
+            <span
+              data-testid="warroom-fps-pill"
+              aria-live="off"
+              className="inline-flex items-center gap-1.5 text-[10.5px] font-mono font-semibold tabular-nums px-2 py-0.5 rounded-full"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                color: 'var(--ink-secondary)',
+                border: '1px solid var(--border-hairline)',
+              }}
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full"
+                style={{
+                  backgroundColor: isPaused ? 'var(--amber-fg)' : 'var(--emerald-fg)',
+                }}
+              />
+              <span ref={fpsPillRef}>60 FPS · 16.7ms</span>
+            </span>
+            <button
+              type="button"
+              data-testid="warroom-play-pause-btn"
+              onClick={handleTogglePause}
+              title={isPaused ? 'Resume Pipe (Space)' : 'Pause Pipe (Space)'}
+              className="inline-flex items-center gap-1 text-[10.5px] font-mono font-semibold px-2 py-0.5 rounded-md cursor-pointer transition-colors"
+              style={{
+                backgroundColor: isPaused ? 'var(--amber-bg)' : 'var(--bg-subtle)',
+                color: isPaused ? 'var(--amber-fg)' : 'var(--ink-secondary)',
+                border: `1px solid ${isPaused ? 'var(--amber-border)' : 'var(--border-hairline)'}`,
+              }}
+            >
+              {isPaused ? 'RESUME' : 'PAUSE'}
+            </button>
           </div>
           <p className="text-xs sm:text-sm mt-0.5" style={{ color: 'var(--ink-secondary)' }}>
             {t.warroom.subtitle}

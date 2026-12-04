@@ -54,6 +54,7 @@ import {
   replayDlqEvent,
 } from './engines/webhookDlqEngine';
 import type { CanaryPipeState, RemotePeerCursorInput } from './engines/warRoomLiveEngine';
+import { MODULE_TAB_ORDER, resolveOrbitalShortcut } from './engines/studioMotion';
 import { type Locale, type ModuleId, TRANSLATIONS } from './i18n/translations';
 
 // Code-split workspace modules via React.lazy so initial entry JS stays lean (< 95 kB)
@@ -140,6 +141,9 @@ export const App: React.FC = () => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [warRoomPaused, setWarRoomPaused] = useState(false);
+  const [warRoomResetTick, setWarRoomResetTick] = useState(0);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   const [activeOrgId, setActiveOrgId] = useState<string>(ORGANIZATIONS[0].id);
   const [activeRole, setActiveRole] = useState<RbacRole>('Owner');
@@ -410,41 +414,78 @@ export const App: React.FC = () => {
     }
   }, [activeOrg.id, activeOrg.prefix, activeRole, handleRbacDenied, recordAudit, showToast]);
 
-  // Global keyboard shortcuts: Cmd/Ctrl+K (Palette) + Ctrl+Z / Ctrl+Shift+Z (Undo/Redo)
+  // Global keyboard shortcuts: Cmd/Ctrl+K, Ctrl+Z/Shift+Z + Wave 9 VIP Pro Studio Shortcuts (1-9, Space, R, L, ?)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
-      if (!mod) return;
-
       const key = e.key.toLowerCase();
-      if (key === 'k') {
+
+      if (mod && key === 'k') {
         e.preventDefault();
         setPaletteOpen((prev) => !prev);
         return;
       }
 
-      // Never intercept Undo/Redo when editing text inside inputs/textareas/selects
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      ) {
+      if (mod) {
+        // Never intercept Undo/Redo when editing text inside inputs/textareas/selects
+        const target = e.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+
+        if ((activeModule === 'sprint' || activeModule === 'warroom') && key === 'z') {
+          e.preventDefault();
+          if (e.shiftKey) {
+            handleRedoTasks();
+          } else {
+            handleUndoTasks();
+          }
+        } else if ((activeModule === 'sprint' || activeModule === 'warroom') && key === 'y') {
+          e.preventDefault();
+          handleRedoTasks();
+        }
         return;
       }
 
-      if ((activeModule === 'sprint' || activeModule === 'warroom') && key === 'z') {
-        e.preventDefault();
-        if (e.shiftKey) {
-          handleRedoTasks();
-        } else {
-          handleUndoTasks();
+      const action = resolveOrbitalShortcut(e);
+      if (!action) return;
+
+      switch (action.type) {
+        case 'select_module': {
+          const nextMod = MODULE_TAB_ORDER[action.index];
+          if (nextMod) {
+            e.preventDefault();
+            setActiveModule(nextMod);
+          }
+          break;
         }
-      } else if ((activeModule === 'sprint' || activeModule === 'warroom') && key === 'y') {
-        e.preventDefault();
-        handleRedoTasks();
+        case 'toggle_play_pause':
+          e.preventDefault();
+          setWarRoomPaused((p) => !p);
+          break;
+        case 'reset_view':
+          e.preventDefault();
+          setWarRoomResetTick((n) => n + 1);
+          break;
+        case 'toggle_locale':
+          e.preventDefault();
+          setLocale((l) => (l === 'en' ? 'vi' : 'en'));
+          break;
+        case 'toggle_help':
+          e.preventDefault();
+          setShortcutsOpen((v) => !v);
+          break;
+        case 'close_overlays':
+          setShortcutsOpen(false);
+          setPaletteOpen(false);
+          setMobileMenuOpen(false);
+          break;
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -759,6 +800,8 @@ export const App: React.FC = () => {
           syncSupported={syncSupported}
           syncPeerCount={syncPeerCount}
           lastSyncPulseAt={lastSyncPulseAt}
+          onToggleShortcutsHelp={() => setShortcutsOpen((v) => !v)}
+          shortcutsOpen={shortcutsOpen}
         />
 
         {/* Inline Toast Notification (RBAC Denials / Role Shifts / Undo / Multi-Tab Sync) */}
@@ -821,6 +864,9 @@ export const App: React.FC = () => {
                 syncPeerCount={syncPeerCount}
                 remotePeers={activeRemotePeers}
                 onLocalCursorBroadcast={handleLocalCursorBroadcast}
+                isPaused={warRoomPaused}
+                onTogglePause={() => setWarRoomPaused((p) => !p)}
+                resetSignal={warRoomResetTick}
               />
             )}
 
@@ -941,6 +987,66 @@ export const App: React.FC = () => {
           </Suspense>
         </main>
       </div>
+
+      {shortcutsOpen && (
+        <aside
+          role="dialog"
+          aria-label={locale === 'vi' ? 'Phím tắt OrbitalFlow Studio' : 'OrbitalFlow Studio Shortcuts'}
+          data-testid="studio-shortcut-legend"
+          className="no-print fixed bottom-4 right-4 z-50 w-[308px] max-w-[calc(100vw-2rem)] rounded-xl shadow-xl p-3.5 backdrop-blur-md"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border-strong)',
+            color: 'var(--ink-primary)',
+          }}
+        >
+          <div
+            className="flex items-center justify-between gap-2 pb-2 mb-2"
+            style={{ borderBottom: '1px solid var(--border-hairline)' }}
+          >
+            <span
+              className="font-mono text-[11px] font-bold uppercase tracking-wider"
+              style={{ color: 'var(--brand-primary)' }}
+            >
+              {locale === 'vi' ? 'Phím tắt Studio' : 'Studio Shortcuts'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen(false)}
+              aria-label="Close shortcuts legend"
+              className="p-0.5 rounded cursor-pointer"
+              style={{ color: 'var(--ink-muted)' }}
+            >
+              <CloseIcon className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="space-y-1.5 text-xs">
+            {[
+              ['1 - 9', locale === 'vi' ? 'Chuyển nhanh các phân hệ' : 'Switch Workspace Modules'],
+              ['Space', locale === 'vi' ? 'Tạm dừng / Chạy ống lưu lượng' : 'Pause / Resume Canary Pipe'],
+              ['R', locale === 'vi' ? 'Đặt lại lịch trình War-Room' : 'Reset War-Room View / CPM'],
+              ['L', locale === 'vi' ? 'Đổi ngôn ngữ EN / VI' : 'Toggle EN / VI Locale'],
+              ['Ctrl+K', locale === 'vi' ? 'Mở bảng lệnh nhanh' : 'Command Palette'],
+              ['Ctrl+Z', locale === 'vi' ? 'Hoàn tác / Làm lại Gantt' : 'Undo / Redo Sprint Gantt'],
+              ['?', locale === 'vi' ? 'Hiện / Ẩn bảng phím tắt' : 'Toggle Shortcut Legend'],
+            ].map(([k, desc]) => (
+              <div key={k} className="flex items-center justify-between gap-2">
+                <span style={{ color: 'var(--ink-secondary)' }}>{desc}</span>
+                <kbd
+                  className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded shrink-0"
+                  style={{
+                    backgroundColor: 'var(--bg-subtle)',
+                    border: '1px solid var(--border-strong)',
+                    color: 'var(--brand-primary)',
+                  }}
+                >
+                  {k}
+                </kbd>
+              </div>
+            ))}
+          </div>
+        </aside>
+      )}
 
       <CommandPalette
         open={paletteOpen}

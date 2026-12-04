@@ -31,6 +31,8 @@ interface TopBarProps {
   syncSupported: boolean;
   syncPeerCount: number;
   lastSyncPulseAt: number;
+  onToggleShortcutsHelp?: () => void;
+  shortcutsOpen?: boolean;
 }
 
 const IMPERSONATION_ROLES: readonly { role: RbacRole; label: string; slug: string }[] = [
@@ -55,6 +57,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   syncSupported,
   syncPeerCount,
   lastSyncPulseAt,
+  onToggleShortcutsHelp,
+  shortcutsOpen,
 }) => {
   return (
     <header
@@ -227,6 +231,24 @@ export const TopBar: React.FC<TopBarProps> = ({
             {t.commandKHint}
           </kbd>
         </button>
+
+        {onToggleShortcutsHelp && (
+          <button
+            type="button"
+            data-testid="shortcut-legend-toggle-btn"
+            onClick={onToggleShortcutsHelp}
+            aria-label="Keyboard shortcuts (?)"
+            title={locale === 'vi' ? 'Phím tắt Studio (?)' : 'Studio Shortcuts (?)'}
+            className="hidden sm:inline-flex items-center justify-center w-7 h-7 rounded-lg text-xs font-mono font-bold cursor-pointer transition-colors"
+            style={{
+              backgroundColor: shortcutsOpen ? 'var(--brand-primary)' : 'var(--bg-subtle)',
+              border: `1px solid ${shortcutsOpen ? 'var(--brand-primary)' : 'var(--border-hairline)'}`,
+              color: shortcutsOpen ? '#FFFFFF' : 'var(--ink-primary)',
+            }}
+          >
+            ?
+          </button>
+        )}
 
         <button
           type="button"
