@@ -1,6 +1,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { OrgBillingState } from './components/BillingUsageView';
 import { CommandPalette } from './components/CommandPalette';
+import type { WorkbenchTabId } from './components/CoupledWorkbenchSection';
 import { AlertTriangleIcon, CheckCircleIcon, CloseIcon } from './components/Icons';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -34,6 +35,7 @@ import {
   getRoleDisplayLabel,
 } from './engines/rbacEngine';
 import type { SprintTask } from './engines/sprintGanttEngine';
+import { MODULE_TAB_ORDER, resolveOrbitalShortcut } from './engines/studioMotion';
 import {
   type UndoStack,
   canRedo,
@@ -46,6 +48,7 @@ import {
   replacePresentWithoutHistory,
   undoSnapshot,
 } from './engines/undoStackEngine';
+import type { CanaryPipeState, RemotePeerCursorInput } from './engines/warRoomLiveEngine';
 import type { ScopedApiKeyRecord, WebhookDeliveryRecord } from './engines/webhookCryptoEngine';
 import {
   type WebhookDlqEvent,
@@ -53,39 +56,17 @@ import {
   replayAllDlqEvents,
   replayDlqEvent,
 } from './engines/webhookDlqEngine';
-import type { CanaryPipeState, RemotePeerCursorInput } from './engines/warRoomLiveEngine';
-import { MODULE_TAB_ORDER, resolveOrbitalShortcut } from './engines/studioMotion';
 import { type Locale, type ModuleId, TRANSLATIONS } from './i18n/translations';
 
-// Code-split workspace modules via React.lazy so initial entry JS stays lean (< 95 kB)
 const WarRoomLiveStage = React.lazy(() =>
   import('./components/WarRoomLiveStage').then((m) => ({ default: m.WarRoomLiveStage }))
 );
-const SprintBoardGanttView = React.lazy(() =>
-  import('./components/SprintBoardGanttView').then((m) => ({ default: m.SprintBoardGanttView }))
-);
-const MonteCarloForecastView = React.lazy(() =>
-  import('./components/MonteCarloForecastView').then((m) => ({ default: m.MonteCarloForecastView }))
-);
-const FeatureFlagsExperimentLab = React.lazy(() =>
-  import('./components/FeatureFlagsExperimentLab').then((m) => ({
-    default: m.FeatureFlagsExperimentLab,
+
+// Single deferred below-the-fold chunk (+220ms after hero paint -> <= 4 T=0 JS chunks!)
+const CoupledWorkbenchSection = React.lazy(() =>
+  import('./components/CoupledWorkbenchSection').then((m) => ({
+    default: m.CoupledWorkbenchSection,
   }))
-);
-const WebhookDlqConsole = React.lazy(() =>
-  import('./components/WebhookDlqConsole').then((m) => ({ default: m.WebhookDlqConsole }))
-);
-const BillingUsageView = React.lazy(() =>
-  import('./components/BillingUsageView').then((m) => ({ default: m.BillingUsageView }))
-);
-const ApiWebhooksView = React.lazy(() =>
-  import('./components/ApiWebhooksView').then((m) => ({ default: m.ApiWebhooksView }))
-);
-const RbacAuditView = React.lazy(() =>
-  import('./components/RbacAuditView').then((m) => ({ default: m.RbacAuditView }))
-);
-const ArchitectureProofView = React.lazy(() =>
-  import('./components/ArchitectureProofView').then((m) => ({ default: m.ArchitectureProofView }))
 );
 
 interface ToastBanner {
@@ -94,16 +75,18 @@ interface ToastBanner {
   message: string;
 }
 
-const ModuleLoadingFallback: React.FC = () => (
-  <div className="surface-card rounded-xl p-6 space-y-4 animate-pulse" aria-busy="true">
-    <div className="h-5 w-48 rounded" style={{ backgroundColor: 'var(--bg-subtle)' }} />
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      {[0, 1, 2, 3].map((idx) => (
-        <div key={idx} className="h-20 rounded-xl" style={{ backgroundColor: 'var(--bg-subtle)' }} />
-      ))}
-    </div>
-    <div className="h-56 rounded-xl" style={{ backgroundColor: 'var(--bg-subtle)' }} />
-  </div>
+const StageLoadingFallback: React.FC = () => (
+  <div
+    className="surface-card rounded-2xl p-5 min-h-[580px]"
+    aria-busy="true"
+  />
+);
+
+const WorkbenchLoadingFallback: React.FC = () => (
+  <div
+    className="surface-card rounded-2xl p-5 min-h-[320px]"
+    aria-busy="true"
+  />
 );
 
 function buildInitialBillingByOrg(): Record<string, OrgBillingState> {
@@ -137,17 +120,19 @@ function buildInitialTaskHistoryByOrg(): Record<string, UndoStack<SprintTask[]>>
 
 export const App: React.FC = () => {
   const [locale, setLocale] = useState<Locale>('en');
-  const [darkMode, setDarkMode] = useState(false); // Default: Crisp Daylight!
+  const [darkMode, setDarkMode] = useState(false); // Arrival default: Crisp Daylight SaaS Control Plane
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [warRoomPaused, setWarRoomPaused] = useState(false);
   const [warRoomResetTick, setWarRoomResetTick] = useState(0);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [workbenchReady, setWorkbenchReady] = useState(false);
 
   const [activeOrgId, setActiveOrgId] = useState<string>(ORGANIZATIONS[0].id);
   const [activeRole, setActiveRole] = useState<RbacRole>('Owner');
   const [activeModule, setActiveModule] = useState<ModuleId>('warroom');
+  const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTabId>('sprint');
 
   const [taskHistoryByOrg, setTaskHistoryByOrg] = useState<
     Record<string, UndoStack<SprintTask[]>>
@@ -170,7 +155,6 @@ export const App: React.FC = () => {
   );
   const [toast, setToast] = useState<ToastBanner | null>(null);
 
-  // Real-time multi-tab BroadcastChannel state
   const syncClientRef = useRef<MultiTabSyncClient | null>(null);
   const [syncSupported, setSyncSupported] = useState(false);
   const [syncPeerCount, setSyncPeerCount] = useState(0);
@@ -194,6 +178,14 @@ export const App: React.FC = () => {
     [dlqEvents, activeOrg.id]
   );
 
+  // Defer workbench-deep chunk +220ms after hero paint (Rule 5 <= 4 T=0 chunks!)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setWorkbenchReady(true);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
@@ -206,7 +198,15 @@ export const App: React.FC = () => {
     setToast({ id: Date.now(), tone, message });
   }, []);
 
-  // Initialize Real-Time BroadcastChannel Multi-Tab Sync
+  // Selecting a module keeps <WarRoomLiveStage /> persistently mounted and switches the coupled workbench tab
+  const handleSelectModule = useCallback((mod: ModuleId) => {
+    setActiveModule(mod);
+    if (mod !== 'warroom') {
+      setWorkbenchReady(true);
+      setWorkbenchTab(mod);
+    }
+  }, []);
+
   useEffect(() => {
     const client = createMultiTabSyncClient({
       onPeersChange: (count) => setSyncPeerCount(count),
@@ -414,7 +414,6 @@ export const App: React.FC = () => {
     }
   }, [activeOrg.id, activeOrg.prefix, activeRole, handleRbacDenied, recordAudit, showToast]);
 
-  // Global keyboard shortcuts: Cmd/Ctrl+K, Ctrl+Z/Shift+Z + Wave 9 VIP Pro Studio Shortcuts (1-9, Space, R, L, ?)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
@@ -427,7 +426,6 @@ export const App: React.FC = () => {
       }
 
       if (mod) {
-        // Never intercept Undo/Redo when editing text inside inputs/textareas/selects
         const target = e.target as HTMLElement | null;
         if (
           target &&
@@ -439,14 +437,14 @@ export const App: React.FC = () => {
           return;
         }
 
-        if ((activeModule === 'sprint' || activeModule === 'warroom') && key === 'z') {
+        if (key === 'z') {
           e.preventDefault();
           if (e.shiftKey) {
             handleRedoTasks();
           } else {
             handleUndoTasks();
           }
-        } else if ((activeModule === 'sprint' || activeModule === 'warroom') && key === 'y') {
+        } else if (key === 'y') {
           e.preventDefault();
           handleRedoTasks();
         }
@@ -461,7 +459,7 @@ export const App: React.FC = () => {
           const nextMod = MODULE_TAB_ORDER[action.index];
           if (nextMod) {
             e.preventDefault();
-            setActiveModule(nextMod);
+            handleSelectModule(nextMod);
           }
           break;
         }
@@ -490,7 +488,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeModule, handleRedoTasks, handleUndoTasks]);
+  }, [handleRedoTasks, handleSelectModule, handleUndoTasks]);
 
   const handleSelectOrg = useCallback(
     (nextOrgId: string) => {
@@ -530,7 +528,7 @@ export const App: React.FC = () => {
         'info',
         `Impersonating ${nextLabel}${
           nextRole === 'Viewer'
-            ? ' — mutations enforced with HTTP 403 Policy Guard & DENIED audit logging'
+            ? ' \u2014 mutations enforced with HTTP 403 Policy Guard & DENIED audit logging'
             : ''
         }.`
       );
@@ -555,17 +553,23 @@ export const App: React.FC = () => {
         canaryP99Ms: nextState.canaryP99Ms,
         circuitState: nextState.circuitState,
         spikeInjected: nextState.spikeInjected,
-        summary: `${nextState.serviceName} (${nextState.rolloutPct}% · ${nextState.circuitState})`,
+        summary: `${nextState.serviceName} (${nextState.rolloutPct}% \u00b7 ${nextState.circuitState})`,
       });
       recordAudit({
         action: auditAction,
-        category: auditAction.includes('rollback') || auditAction.includes('spike') ? 'security' : 'delivery',
+        category:
+          auditAction.includes('rollback') || auditAction.includes('spike')
+            ? 'security'
+            : 'delivery',
         target,
         outcome: 'allowed',
         detail,
       });
       if (toastMessage) {
-        showToast(auditAction.includes('rollback') || auditAction.includes('spike') ? 'denied' : 'info', toastMessage);
+        showToast(
+          auditAction.includes('rollback') || auditAction.includes('spike') ? 'denied' : 'info',
+          toastMessage
+        );
       }
     },
     [activeOrg.id, recordAudit, showToast]
@@ -645,12 +649,7 @@ export const App: React.FC = () => {
   );
 
   const handleApiKeysChange = useCallback(
-    (
-      nextKeys: ScopedApiKeyRecord[],
-      auditAction: string,
-      target: string,
-      detail: string
-    ) => {
+    (nextKeys: ScopedApiKeyRecord[], auditAction: string, target: string, detail: string) => {
       setApiKeys(nextKeys);
       recordAudit({
         action: auditAction,
@@ -664,12 +663,7 @@ export const App: React.FC = () => {
   );
 
   const handleWebhooksChange = useCallback(
-    (
-      nextWebhooks: WebhookDeliveryRecord[],
-      auditAction: string,
-      target: string,
-      detail: string
-    ) => {
+    (nextWebhooks: WebhookDeliveryRecord[], auditAction: string, target: string, detail: string) => {
       setWebhooks(nextWebhooks);
       recordAudit({
         action: auditAction,
@@ -702,7 +696,7 @@ export const App: React.FC = () => {
       });
       showToast(
         'info',
-        `HTTP 200 OK · Replayed ${targetEvent.id} (${targetEvent.provider.toUpperCase()}) with verified HMAC-SHA256 signature.`
+        `HTTP 200 OK \u00b7 Replayed ${targetEvent.id} (${targetEvent.provider.toUpperCase()}) with verified HMAC-SHA256 signature.`
       );
     },
     [activeOrg.id, activeRole, handleRbacDenied, recordAudit, showToast]
@@ -731,9 +725,18 @@ export const App: React.FC = () => {
     });
     showToast(
       'info',
-      `HTTP 200 OK · Replayed all ${batch.replayedCount} DLQ webhook events for ${activeOrg.name}.`
+      `HTTP 200 OK \u00b7 Replayed all ${batch.replayedCount} DLQ webhook events for ${activeOrg.name}.`
     );
-  }, [activeOrg.id, activeOrg.name, activeOrg.slug, activeRole, dlqEvents, handleRbacDenied, recordAudit, showToast]);
+  }, [
+    activeOrg.id,
+    activeOrg.name,
+    activeOrg.slug,
+    activeRole,
+    dlqEvents,
+    handleRbacDenied,
+    recordAudit,
+    showToast,
+  ]);
 
   const handleQuickExportAudit = useCallback(() => {
     if (!canPerform(activeRole, 'audit:export')) {
@@ -774,7 +777,7 @@ export const App: React.FC = () => {
         activeRole={activeRole}
         onSelectRole={handleSelectRole}
         activeModule={activeModule}
-        onSelectModule={setActiveModule}
+        onSelectModule={handleSelectModule}
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
         mobileOpen={mobileMenuOpen}
@@ -804,12 +807,11 @@ export const App: React.FC = () => {
           shortcutsOpen={shortcutsOpen}
         />
 
-        {/* Inline Toast Notification (RBAC Denials / Role Shifts / Undo / Multi-Tab Sync) */}
         {toast && (
-          <div className="no-print px-4 sm:px-6 pt-3">
+          <div className="no-print px-3 sm:px-5 pt-2">
             <div
               data-testid="workspace-toast"
-              className="rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-medium"
+              className="rounded-xl px-3.5 py-2 flex items-center justify-between gap-2 text-xs font-medium"
               style={{
                 backgroundColor:
                   toast.tone === 'denied' ? 'var(--danger-bg)' : 'var(--brand-tint)',
@@ -840,160 +842,112 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {/* Active Module Workspace (Code-Split via React.lazy + Suspense) */}
-        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">
-          <Suspense fallback={<ModuleLoadingFallback />}>
-            {activeModule === 'warroom' && (
-              <WarRoomLiveStage
-                t={t}
-                org={activeOrg}
-                role={activeRole}
-                tasks={activeTasks}
-                baselineTasks={INITIAL_TASKS_BY_ORG[activeOrg.id] ?? []}
-                persistedCanaryState={canaryByOrg[activeOrg.id] ?? null}
-                onCanaryStateChange={handleWarRoomCanaryChange}
-                onTasksChange={handleTasksChange}
-                onRbacDenied={handleRbacDenied}
-                canUndoHistory={canUndo(activeTaskStack)}
-                canRedoHistory={canRedo(activeTaskStack)}
-                undoLabel={getUndoLabel(activeTaskStack)}
-                redoLabel={getRedoLabel(activeTaskStack)}
-                onUndo={handleUndoTasks}
-                onRedo={handleRedoTasks}
-                onNavigateModule={setActiveModule}
-                syncPeerCount={syncPeerCount}
-                remotePeers={activeRemotePeers}
-                onLocalCursorBroadcast={handleLocalCursorBroadcast}
-                isPaused={warRoomPaused}
-                onTogglePause={() => setWarRoomPaused((p) => !p)}
-                resetSignal={warRoomResetTick}
-              />
-            )}
-
-            {activeModule === 'sprint' && (
-              <SprintBoardGanttView
-                t={t}
-                org={activeOrg}
-                role={activeRole}
-                tasks={activeTasks}
-                canUndoHistory={canUndo(activeTaskStack)}
-                canRedoHistory={canRedo(activeTaskStack)}
-                undoLabel={getUndoLabel(activeTaskStack)}
-                redoLabel={getRedoLabel(activeTaskStack)}
-                onUndo={handleUndoTasks}
-                onRedo={handleRedoTasks}
-                onTasksChange={handleTasksChange}
-                onRbacDenied={handleRbacDenied}
-              />
-            )}
-
-            {activeModule === 'forecast' && (
-                <MonteCarloForecastView
-                  t={t}
-                  org={activeOrg}
-                  tasks={activeTasks}
-                />
-              )}
-
-              {activeModule === 'flags' && (
-                <FeatureFlagsExperimentLab
-                  t={t}
-                  org={activeOrg}
-                  role={activeRole}
-                  persistedFlags={persistedFlags}
-                  onFlagsStateChange={setPersistedFlags}
-                  onLogFlagAudit={(action, target, detail) => {
-                    recordAudit({
-                      action,
-                      category: action.includes('kill_switch') ? 'security' : 'delivery',
-                      target,
-                      outcome: 'allowed',
-                      detail,
-                    });
-                    showToast('info', detail);
-                  }}
-                  onRbacDenied={handleRbacDenied}
-                />
-              )}
-
-              {activeModule === 'dlq' && (
-                <WebhookDlqConsole
-                  t={t}
-                  org={activeOrg}
-                  role={activeRole}
-                  events={dlqEvents}
-                  onReplaySingle={handleReplaySingleDlq}
-                  onReplayAllDlq={handleReplayAllDlq}
-                  onRbacDenied={handleRbacDenied}
-                />
-              )}
-
-              {activeModule === 'billing' && (
-                <BillingUsageView
-                  t={t}
-                  org={activeOrg}
-                  role={activeRole}
-                  billingState={billingByOrg[activeOrg.id]}
-                  onUpdateBilling={handleBillingUpdate}
-                  onRbacDenied={handleRbacDenied}
-                  onExportAuditLog={(action, target, detail) =>
-                    recordAudit({
-                      action,
-                      category: 'billing',
-                      target,
-                      outcome: 'allowed',
-                      detail,
-                    })
-                  }
-                />
-              )}
-
-              {activeModule === 'webhooks' && (
-                <ApiWebhooksView
-                  t={t}
-                  org={activeOrg}
-                  role={activeRole}
-                  apiKeys={apiKeys}
-                  webhooks={webhooks}
-                  onApiKeysChange={handleApiKeysChange}
-                  onWebhooksChange={handleWebhooksChange}
-                  onRbacDenied={handleRbacDenied}
-                />
-              )}
-
-              {activeModule === 'audit' && (
-                <RbacAuditView
-                  t={t}
-                  locale={locale}
-                  org={activeOrg}
-                  role={activeRole}
-                  auditEntries={auditEntries}
-                  onRbacDenied={handleRbacDenied}
-                  onLogAuditAction={(action, target, detail) =>
-                    recordAudit({
-                      action,
-                      category: 'governance',
-                      target,
-                      outcome: 'allowed',
-                      detail,
-                    })
-                  }
-                />
-              )}
-
-              {activeModule === 'architecture' && (
-                <ArchitectureProofView t={t} activeOrg={activeOrg} />
-              )}
+        <main className="flex-1 p-3 sm:p-4 max-w-[1440px] w-full mx-auto space-y-4">
+          {/* PERSISTENT ABOVE-THE-FOLD DUAL-DECK WAR-ROOM HERO STAGE */}
+          <Suspense fallback={<StageLoadingFallback />}>
+            <WarRoomLiveStage
+              t={t}
+              locale={locale}
+              darkMode={darkMode}
+              onToggleDarkMode={() => setDarkMode((d) => !d)}
+              org={activeOrg}
+              role={activeRole}
+              tasks={activeTasks}
+              baselineTasks={INITIAL_TASKS_BY_ORG[activeOrg.id] ?? []}
+              persistedCanaryState={canaryByOrg[activeOrg.id] ?? null}
+              onCanaryStateChange={handleWarRoomCanaryChange}
+              onTasksChange={handleTasksChange}
+              onRbacDenied={handleRbacDenied}
+              canUndoHistory={canUndo(activeTaskStack)}
+              canRedoHistory={canRedo(activeTaskStack)}
+              undoLabel={getUndoLabel(activeTaskStack)}
+              redoLabel={getRedoLabel(activeTaskStack)}
+              onUndo={handleUndoTasks}
+              onRedo={handleRedoTasks}
+              onNavigateModule={handleSelectModule}
+              syncPeerCount={syncPeerCount}
+              remotePeers={activeRemotePeers}
+              onLocalCursorBroadcast={handleLocalCursorBroadcast}
+              isPaused={warRoomPaused}
+              onTogglePause={() => setWarRoomPaused((p) => !p)}
+              resetSignal={warRoomResetTick}
+            />
           </Suspense>
+
+          {/* DEFERRED BELOW-THE-FOLD COUPLED WORKBENCH CHUNK (+220ms) */}
+          {workbenchReady && (
+            <Suspense fallback={<WorkbenchLoadingFallback />}>
+              <CoupledWorkbenchSection
+                t={t}
+                locale={locale}
+                activeTab={workbenchTab}
+                onSelectTab={(tab) => {
+                  setWorkbenchTab(tab);
+                  setActiveModule(tab);
+                }}
+                org={activeOrg}
+                role={activeRole}
+                tasks={activeTasks}
+                canUndoHistory={canUndo(activeTaskStack)}
+                canRedoHistory={canRedo(activeTaskStack)}
+                undoLabel={getUndoLabel(activeTaskStack)}
+                redoLabel={getRedoLabel(activeTaskStack)}
+                onUndo={handleUndoTasks}
+                onRedo={handleRedoTasks}
+                onTasksChange={handleTasksChange}
+                onRbacDenied={handleRbacDenied}
+                persistedFlags={persistedFlags}
+                onFlagsStateChange={setPersistedFlags}
+                onLogFlagAudit={(action, target, detail) => {
+                  recordAudit({
+                    action,
+                    category: action.includes('kill_switch') ? 'security' : 'delivery',
+                    target,
+                    outcome: 'allowed',
+                    detail,
+                  });
+                  showToast('info', detail);
+                }}
+                dlqEvents={dlqEvents}
+                onReplaySingleDlq={handleReplaySingleDlq}
+                onReplayAllDlq={handleReplayAllDlq}
+                billingState={billingByOrg[activeOrg.id]}
+                onUpdateBilling={handleBillingUpdate}
+                onExportBillingAudit={(action, target, detail) =>
+                  recordAudit({
+                    action,
+                    category: 'billing',
+                    target,
+                    outcome: 'allowed',
+                    detail,
+                  })
+                }
+                apiKeys={apiKeys}
+                webhooks={webhooks}
+                onApiKeysChange={handleApiKeysChange}
+                onWebhooksChange={handleWebhooksChange}
+                auditEntries={auditEntries}
+                onLogAuditAction={(action, target, detail) =>
+                  recordAudit({
+                    action,
+                    category: 'governance',
+                    target,
+                    outcome: 'allowed',
+                    detail,
+                  })
+                }
+              />
+            </Suspense>
+          )}
         </main>
       </div>
 
       {shortcutsOpen && (
         <aside
           role="dialog"
-          aria-label={locale === 'vi' ? 'Phím tắt OrbitalFlow Studio' : 'OrbitalFlow Studio Shortcuts'}
+          aria-label={locale === 'vi' ? 'Ph\u00edm t\u1eaft OrbitalFlow Studio' : 'OrbitalFlow Studio Shortcuts'}
           data-testid="studio-shortcut-legend"
-          className="no-print fixed bottom-4 right-4 z-50 w-[308px] max-w-[calc(100vw-2rem)] rounded-xl shadow-xl p-3.5 backdrop-blur-md"
+          className="no-print fixed bottom-4 right-4 z-50 w-[308px] max-w-[calc(100vw-2rem)] rounded-xl shadow-xl p-3.5"
           style={{
             backgroundColor: 'var(--bg-surface)',
             border: '1px solid var(--border-strong)',
@@ -1008,7 +962,7 @@ export const App: React.FC = () => {
               className="font-mono text-[11px] font-bold uppercase tracking-wider"
               style={{ color: 'var(--brand-primary)' }}
             >
-              {locale === 'vi' ? 'Phím tắt Studio' : 'Studio Shortcuts'}
+              {locale === 'vi' ? 'Ph\u00edm t\u1eaft Studio' : 'Studio Shortcuts'}
             </span>
             <button
               type="button"
@@ -1022,13 +976,13 @@ export const App: React.FC = () => {
           </div>
           <div className="space-y-1.5 text-xs">
             {[
-              ['1 - 9', locale === 'vi' ? 'Chuyển nhanh các phân hệ' : 'Switch Workspace Modules'],
-              ['Space', locale === 'vi' ? 'Tạm dừng / Chạy ống lưu lượng' : 'Pause / Resume Canary Pipe'],
-              ['R', locale === 'vi' ? 'Đặt lại lịch trình War-Room' : 'Reset War-Room View / CPM'],
-              ['L', locale === 'vi' ? 'Đổi ngôn ngữ EN / VI' : 'Toggle EN / VI Locale'],
-              ['Ctrl+K', locale === 'vi' ? 'Mở bảng lệnh nhanh' : 'Command Palette'],
-              ['Ctrl+Z', locale === 'vi' ? 'Hoàn tác / Làm lại Gantt' : 'Undo / Redo Sprint Gantt'],
-              ['?', locale === 'vi' ? 'Hiện / Ẩn bảng phím tắt' : 'Toggle Shortcut Legend'],
+              ['1 - 9', locale === 'vi' ? 'Chuy\u1ec3n nhanh c\u00e1c ph\u00e2n h\u1ec7' : 'Switch Workspace Modules'],
+              ['Space', locale === 'vi' ? 'T\u1ea1m d\u1eebng / Ch\u1ea1y \u1ed1ng l\u01b0u l\u01b0\u1ee3ng' : 'Pause / Resume Canary Pipe'],
+              ['R', locale === 'vi' ? '\u0110\u1eb7t l\u1ea1i l\u1ecbch tr\u00ecnh War-Room' : 'Reset War-Room View / CPM'],
+              ['L', locale === 'vi' ? '\u0110\u1ed5i ng\u00f4n ng\u1eef EN / VI' : 'Toggle EN / VI Locale'],
+              ['Ctrl+K', locale === 'vi' ? 'M\u1edf b\u1ea3ng l\u1ec7nh nhanh' : 'Command Palette'],
+              ['Ctrl+Z', locale === 'vi' ? 'Ho\u00e0n t\u00e1c / L\u00e0m l\u1ea1i Gantt' : 'Undo / Redo Sprint Gantt'],
+              ['?', locale === 'vi' ? 'Hi\u1ec7n / \u1ea8n b\u1ea3ng ph\u00edm t\u1eaft' : 'Toggle Shortcut Legend'],
             ].map(([k, desc]) => (
               <div key={k} className="flex items-center justify-between gap-2">
                 <span style={{ color: 'var(--ink-secondary)' }}>{desc}</span>
@@ -1055,11 +1009,11 @@ export const App: React.FC = () => {
         organizations={ORGANIZATIONS}
         onSelectOrg={handleSelectOrg}
         onSelectRole={handleSelectRole}
-        onSelectModule={setActiveModule}
+        onSelectModule={handleSelectModule}
         onToggleTheme={() => setDarkMode((d) => !d)}
         onToggleLocale={() => setLocale((l) => (l === 'en' ? 'vi' : 'en'))}
         onQuickPrintInvoice={() => {
-          setActiveModule('billing');
+          handleSelectModule('billing');
           setTimeout(() => window.print(), 180);
         }}
         onQuickExportAudit={handleQuickExportAudit}

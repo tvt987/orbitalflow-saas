@@ -103,3 +103,11 @@ public sealed record FlagKillSwitchResponse(
     string TriggeredByRole,
     string AuditEntryId,
     string AuditHash);
+
+public sealed record WipLittlesLawRequest(
+    int ActiveWipItems,
+    int WipLimit = 3,
+    int CompletedItemsInWindow = 4,
+    int WindowDays = 8,
+    int RemainingStoryPoints = 23,
+    double VelocityPointsPerDay = 1.63);

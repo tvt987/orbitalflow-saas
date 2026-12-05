@@ -66,6 +66,13 @@ const MODULE_LIST: ModuleId[] = [
   'architecture',
 ];
 
+const COMPACT_ROLE_LABEL: Record<RbacRole, string> = {
+  Owner: 'Owner',
+  Admin: 'Admin',
+  Member: 'Engineer',
+  Viewer: 'Viewer',
+};
+
 export const Sidebar: React.FC<SidebarProps> = ({
   t,
   organizations,
@@ -89,28 +96,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <div className="flex flex-col h-full select-none">
       {/* Brand Header */}
       <div
-        className="flex items-center justify-between px-3.5 h-14 shrink-0"
+        className="flex items-center justify-between px-3 h-12 shrink-0"
         style={{ borderBottom: '1px solid var(--border-hairline)' }}
       >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <BrandOrbitIcon className="w-7 h-7 shrink-0" />
+        <div className="flex items-center gap-2 min-w-0">
+          <BrandOrbitIcon className="w-6 h-6 shrink-0" />
           {!isCompact && (
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="font-semibold text-sm tracking-tight truncate">OrbitalFlow</span>
-                <span
-                  className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded"
-                  style={{
-                    backgroundColor: 'var(--brand-tint)',
-                    color: 'var(--brand-primary)',
-                  }}
-                >
-                  v5.0
-                </span>
-              </div>
-              <p className="text-[11px] truncate" style={{ color: 'var(--ink-muted)' }}>
-                {t.appTagline}
-              </p>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="font-semibold text-sm tracking-tight">OrbitalFlow</span>
+              <span
+                className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded"
+                style={{
+                  backgroundColor: 'var(--brand-tint)',
+                  color: 'var(--brand-primary)',
+                }}
+              >
+                v5.2
+              </span>
             </div>
           )}
         </div>
@@ -118,7 +120,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           type="button"
           onClick={isMobileDrawer ? onCloseMobile : onToggleCollapse}
           aria-label={isCompact ? t.expandSidebar : t.collapseSidebar}
-          className="p-1.5 rounded-md hover:opacity-80 transition-opacity cursor-pointer"
+          className="p-1 rounded-md hover:opacity-80 transition-opacity cursor-pointer shrink-0"
           style={{ color: 'var(--ink-muted)' }}
         >
           {isMobileDrawer ? (
@@ -133,14 +135,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Organization Switcher */}
       <div
-        className="p-3 shrink-0"
+        className="p-2.5 shrink-0"
         style={{ borderBottom: '1px solid var(--border-hairline)' }}
       >
         {!isCompact ? (
           <>
             <label
               htmlFor={isMobileDrawer ? 'org-switcher-mobile' : 'org-switcher'}
-              className="block text-[10px] font-semibold uppercase tracking-wider mb-1.5"
+              className="block text-[10px] font-semibold uppercase tracking-wider mb-1"
               style={{ color: 'var(--ink-muted)' }}
             >
               {t.organization}
@@ -150,7 +152,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               data-testid={isMobileDrawer ? 'org-switcher-mobile' : 'org-switcher'}
               value={activeOrg.id}
               onChange={(e) => onSelectOrg(e.target.value)}
-              className="w-full text-xs font-medium rounded-lg px-2.5 py-2 outline-none cursor-pointer"
+              className="w-full text-xs font-medium rounded-lg px-2 py-1.5 outline-none cursor-pointer"
               style={{
                 backgroundColor: 'var(--bg-subtle)',
                 border: '1px solid var(--border-hairline)',
@@ -163,10 +165,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </option>
               ))}
             </select>
-            <div className="mt-2 flex items-center justify-between text-[11px] font-mono">
-              <span style={{ color: 'var(--ink-muted)' }}>{activeOrg.region}</span>
+            <div className="mt-1.5 flex items-center justify-between text-[10.5px] font-mono">
+              <span style={{ color: 'var(--ink-muted)' }}>{activeOrg.region.split(' ')[0]}</span>
               <span
-                className="px-1.5 py-0.5 rounded font-medium uppercase"
+                className="px-1.5 py-0.5 rounded font-semibold uppercase"
                 style={{
                   backgroundColor: 'var(--emerald-bg)',
                   color: 'var(--emerald-fg)',
@@ -181,7 +183,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             type="button"
             onClick={onToggleCollapse}
             title={activeOrg.name}
-            className="w-full h-9 rounded-lg text-xs font-mono font-bold flex items-center justify-center cursor-pointer"
+            className="w-full h-8 rounded-lg text-xs font-mono font-bold flex items-center justify-center cursor-pointer"
             style={{
               backgroundColor: 'var(--brand-tint)',
               color: 'var(--brand-primary)',
@@ -194,12 +196,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* RBAC Role Switcher */}
       <div
-        className="p-3 shrink-0"
+        className="p-2.5 shrink-0"
         style={{ borderBottom: '1px solid var(--border-hairline)' }}
       >
         {!isCompact ? (
           <>
-            <div className="flex items-center justify-between mb-1.5">
+            <div className="flex items-center justify-between mb-1">
               <span
                 className="text-[10px] font-semibold uppercase tracking-wider"
                 style={{ color: 'var(--ink-muted)' }}
@@ -210,7 +212,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 className="text-[10px] font-mono tabular-nums"
                 style={{ color: 'var(--ink-muted)' }}
               >
-                {capSummary.mutating}w / {capSummary.readOnly}r
+                {capSummary.mutating}w/{capSummary.readOnly}r
               </span>
             </div>
             <div className="grid grid-cols-2 gap-1">
@@ -228,8 +230,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           ? `mobile-role-btn-${role.toLowerCase()}`
                           : `role-btn-${role.toLowerCase()}`
                       }
+                      title={getRoleDisplayLabel(role)}
                       onClick={() => onSelectRole(role)}
-                      className="px-2 py-1.5 rounded-md text-xs font-medium transition-all cursor-pointer flex items-center justify-center gap-1"
+                      className="px-1.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer flex items-center justify-center gap-1"
                       style={{
                         backgroundColor: selected
                           ? isViewer
@@ -249,21 +252,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       }}
                     >
                       {isViewer && <LockIcon className="w-3 h-3 shrink-0" />}
-                      <span className="truncate">{getRoleDisplayLabel(role)}</span>
+                      <span>{COMPACT_ROLE_LABEL[role]}</span>
                     </button>
                   );
                 })}
             </div>
-            <p className="mt-1.5 text-[11px]" style={{ color: activeRole === 'Viewer' ? 'var(--amber-fg)' : 'var(--ink-muted)' }}>
-              {activeRole === 'Viewer' ? t.readOnlyLocked : t.roles[activeRole]}
-            </p>
           </>
         ) : (
           <button
             type="button"
             onClick={onToggleCollapse}
             title={`Role: ${activeRole}`}
-            className="w-full h-9 rounded-lg text-[10px] font-mono font-semibold flex items-center justify-center cursor-pointer"
+            className="w-full h-8 rounded-lg text-[10px] font-mono font-semibold flex items-center justify-center cursor-pointer"
             style={{
               backgroundColor: activeRole === 'Viewer' ? 'var(--amber-bg)' : 'var(--bg-subtle)',
               color: activeRole === 'Viewer' ? 'var(--amber-fg)' : 'var(--ink-primary)',
@@ -275,8 +275,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
 
-      {/* Module Navigation */}
-      <nav className="flex-1 overflow-y-auto p-2.5 space-y-1" aria-label="Workspace navigation">
+      {/* Module Navigation (Zero-Ellipsis EN & VI) */}
+      <nav
+        className="flex-1 overflow-y-auto p-2 space-y-0.5 scroll-contain"
+        aria-label="Workspace navigation"
+      >
         {MODULE_LIST.map((mod) => {
           const Icon = MODULE_ICONS[mod];
           const active = mod === activeModule;
@@ -289,9 +292,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onSelectModule(mod);
                 if (isMobileDrawer) onCloseMobile();
               }}
-              title={isCompact ? t.nav[mod].title : undefined}
+              title={isCompact ? t.nav[mod].title : t.nav[mod].subtitle}
               className={`w-full flex items-center ${
-                isCompact ? 'justify-center px-2 py-2.5' : 'gap-2.5 px-3 py-2.5 text-left'
+                isCompact ? 'justify-center px-1.5 py-2' : 'gap-2 px-2.5 py-2 text-left'
               } rounded-lg transition-colors cursor-pointer`}
               style={{
                 backgroundColor: active ? 'var(--brand-tint)' : 'transparent',
@@ -301,68 +304,36 @@ export const Sidebar: React.FC<SidebarProps> = ({
             >
               <Icon className="w-4 h-4 shrink-0" />
               {!isCompact && (
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-xs leading-tight truncate">{t.nav[mod].title}</span>
-                    {mod === 'warroom' && (
-                      <span
-                        data-testid="sidebar-warroom-badge"
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold shrink-0"
-                        style={{
-                          backgroundColor: 'var(--emerald-bg)',
-                          color: 'var(--emerald-fg)',
-                        }}
-                      >
-                        <span
-                          className="w-1.5 h-1.5 rounded-full animate-pulse"
-                          style={{ backgroundColor: 'var(--emerald-fg)' }}
-                        />
-                        LIVE
-                      </span>
-                    )}
-                    {mod === 'dlq' && (
-                      <span
-                        data-testid="sidebar-dlq-badge"
-                        className="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold shrink-0"
-                        style={{
-                          backgroundColor:
-                            dlqPendingCount > 0 ? 'var(--danger-bg)' : 'var(--emerald-bg)',
-                          color:
-                            dlqPendingCount > 0 ? 'var(--danger-fg)' : 'var(--emerald-fg)',
-                        }}
-                      >
-                        {dlqPendingCount}
-                      </span>
-                    )}
-                    {mod === 'forecast' && (
-                      <span
-                        className="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-semibold shrink-0"
-                        style={{
-                          backgroundColor: 'var(--brand-tint)',
-                          color: 'var(--brand-primary)',
-                        }}
-                      >
-                        500x
-                      </span>
-                    )}
-                    {mod === 'flags' && (
-                      <span
-                        className="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-semibold shrink-0"
-                        style={{
-                          backgroundColor: 'var(--emerald-bg)',
-                          color: 'var(--emerald-fg)',
-                        }}
-                      >
-                        A/B
-                      </span>
-                    )}
-                  </div>
-                  <div
-                    className="text-[10.5px] leading-tight truncate mt-0.5 font-normal"
-                    style={{ color: 'var(--ink-muted)' }}
-                  >
-                    {t.nav[mod].subtitle}
-                  </div>
+                <div className="min-w-0 flex-1 flex items-center justify-between gap-1">
+                  <span className="text-[11.5px] leading-snug break-words">
+                    {t.nav[mod].title}
+                  </span>
+                  {mod === 'warroom' && (
+                    <span
+                      data-testid="sidebar-warroom-badge"
+                      className="px-1 py-0.5 rounded font-mono text-[9px] font-bold shrink-0"
+                      style={{
+                        backgroundColor: 'var(--emerald-bg)',
+                        color: 'var(--emerald-fg)',
+                      }}
+                    >
+                      LIVE
+                    </span>
+                  )}
+                  {mod === 'dlq' && (
+                    <span
+                      data-testid="sidebar-dlq-badge"
+                      className="px-1 py-0.5 rounded font-mono text-[9px] font-bold shrink-0"
+                      style={{
+                        backgroundColor:
+                          dlqPendingCount > 0 ? 'var(--danger-bg)' : 'var(--emerald-bg)',
+                        color:
+                          dlqPendingCount > 0 ? 'var(--danger-fg)' : 'var(--emerald-fg)',
+                      }}
+                    >
+                      {dlqPendingCount}
+                    </span>
+                  )}
                 </div>
               )}
             </button>
@@ -372,20 +343,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Footer Integrity Pill */}
       <div
-        className="p-3 shrink-0"
+        className="p-2.5 shrink-0"
         style={{ borderTop: '1px solid var(--border-hairline)' }}
       >
         {!isCompact ? (
           <div
-            className="flex items-center justify-between px-2.5 py-2 rounded-lg text-[11px]"
+            className="flex items-center justify-between px-2 py-1.5 rounded-lg text-[11px]"
             style={{
               backgroundColor: auditValid ? 'var(--emerald-bg)' : 'var(--danger-bg)',
               color: auditValid ? 'var(--emerald-fg)' : 'var(--danger-fg)',
               border: `1px solid ${auditValid ? 'var(--emerald-border)' : 'var(--danger-border)'}`,
             }}
           >
-            <span className="font-medium truncate">
-              {auditValid ? 'SHA-256 Ledger OK' : 'Ledger Tampered'}
+            <span className="font-medium">
+              {auditValid ? 'SHA-256 OK' : 'Tampered'}
             </span>
             <span className="font-mono tabular-nums font-semibold">{auditCount}</span>
           </div>
@@ -402,10 +373,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <>
-      {/* Desktop Sidebar */}
+      {/* Desktop Sidebar (224px expanded -> > 81% canvas width!) */}
       <aside
         className={`no-print hidden lg:flex flex-col shrink-0 transition-[width] duration-200 ${
-          collapsed ? 'w-[72px]' : 'w-[268px]'
+          collapsed ? 'w-[64px]' : 'w-[224px]'
         }`}
         style={{
           backgroundColor: 'var(--bg-surface)',
@@ -415,17 +386,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {renderContent(collapsed, false)}
       </aside>
 
-      {/* Mobile Slide-Over Sidebar */}
+      {/* Mobile Slide-Over Sidebar (0 backdrop-blur!) */}
       {mobileOpen && (
         <div className="no-print fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-slate-900/50"
             onClick={onCloseMobile}
             aria-hidden="true"
           />
           <aside
             data-testid="mobile-sidebar"
-            className="relative z-10 w-[280px] max-w-[85vw] h-full shadow-2xl"
+            className="relative z-10 w-[268px] max-w-[85vw] h-full shadow-2xl"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderRight: '1px solid var(--border-hairline)',

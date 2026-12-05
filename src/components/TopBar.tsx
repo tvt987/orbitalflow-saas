@@ -62,13 +62,12 @@ export const TopBar: React.FC<TopBarProps> = ({
 }) => {
   return (
     <header
-      className="no-print h-14 px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0"
+      className="no-print h-12 px-3 sm:px-4 flex items-center justify-between gap-2 shrink-0"
       style={{
         backgroundColor: 'var(--bg-surface)',
         borderBottom: '1px solid var(--border-hairline)',
       }}
     >
-      {/* Left: Mobile Drawer Button + Breadcrumb */}
       <div className="flex items-center gap-2 min-w-0">
         <button
           type="button"
@@ -98,13 +97,11 @@ export const TopBar: React.FC<TopBarProps> = ({
           <span className="hidden xl:inline" style={{ color: 'var(--ink-muted)' }}>
             /
           </span>
-          <span className="font-semibold truncate">{t.nav[activeModule].title}</span>
+          <span className="font-semibold">{t.nav[activeModule].title}</span>
         </div>
       </div>
 
-      {/* Right: Live Role Impersonation Sandbox + Multi-Tab Sync + Palette + Locale + Theme */}
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        {/* Desktop Active Role Impersonation Switcher (md+) */}
         <div
           data-testid="topbar-role-switcher"
           role="group"
@@ -132,7 +129,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 data-testid={`topbar-role-${item.slug}`}
                 aria-pressed={active}
                 onClick={() => onSelectRole(item.role)}
-                className="px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+                className="px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
                 style={{
                   backgroundColor: active
                     ? isViewer
@@ -158,7 +155,6 @@ export const TopBar: React.FC<TopBarProps> = ({
           })}
         </div>
 
-        {/* Mobile Compact Active Role Switcher (< md) — Zero Overflow at 390px */}
         <div className="md:hidden shrink-0">
           <select
             data-testid="topbar-role-select"
@@ -185,7 +181,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             data-testid="multi-tab-sync-badge"
             data-peer-count={syncPeerCount}
             data-last-sync={lastSyncPulseAt}
-            title={`${t.liveMultiTabSync} (BroadcastChannel) · Active Role: ${getRoleDisplayLabel(activeRole)}`}
+            title={`${t.liveMultiTabSync} (BroadcastChannel) \u00b7 Active Role: ${getRoleDisplayLabel(activeRole)}`}
             className="hidden xl:inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-[11px] font-medium shrink-0"
             style={{
               backgroundColor: 'var(--emerald-bg)',
@@ -194,7 +190,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             }}
           >
             <span
-              className="w-1.5 h-1.5 rounded-full animate-pulse shrink-0"
+              className="w-1.5 h-1.5 rounded-full shrink-0"
               style={{ backgroundColor: 'var(--emerald-fg)' }}
             />
             <BroadcastIcon className="w-3 h-3 shrink-0" />
@@ -238,7 +234,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             data-testid="shortcut-legend-toggle-btn"
             onClick={onToggleShortcutsHelp}
             aria-label="Keyboard shortcuts (?)"
-            title={locale === 'vi' ? 'Phím tắt Studio (?)' : 'Studio Shortcuts (?)'}
+            title={locale === 'vi' ? 'Ph\u00edm t\u1eaft Studio (?)' : 'Studio Shortcuts (?)'}
             className="hidden sm:inline-flex items-center justify-center w-7 h-7 rounded-lg text-xs font-mono font-bold cursor-pointer transition-colors"
             style={{
               backgroundColor: shortcutsOpen ? 'var(--brand-primary)' : 'var(--bg-subtle)',

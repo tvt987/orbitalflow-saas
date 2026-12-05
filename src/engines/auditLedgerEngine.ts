@@ -82,6 +82,43 @@ export function computeEntryHash(entry: Omit<AuditLedgerEntry, 'hash'>): string 
   return sha256HexSync(`${entry.prevHash}|${canonicalizeAuditBody(entry)}`);
 }
 
+export interface CanonicalBackendAuditEntryInput {
+  seq: number;
+  id: string;
+  timestampUtc: string;
+  tenantId: string;
+  actor: string;
+  role: string;
+  action: string;
+  category: string;
+  target: string;
+  outcome: string;
+  detail: string;
+  prevHash: string;
+}
+
+/**
+ * Computes exact cross-runtime canonical SHA-256 audit entry digest matching .NET 10
+ * AuditHashChainLedger.ComputeEntryHash bit-for-bit.
+ */
+export function computeCanonicalAuditEntryHash(input: CanonicalBackendAuditEntryInput): string {
+  const canonicalBody = JSON.stringify({
+    seq: input.seq,
+    id: input.id,
+    timestampUtc: input.timestampUtc,
+    tenantId: input.tenantId,
+    actor: input.actor,
+    role: input.role,
+    action: input.action,
+    category: input.category,
+    target: input.target,
+    outcome: input.outcome,
+    detail: input.detail,
+    prevHash: input.prevHash,
+  });
+  return sha256HexSync(`${input.prevHash}|${canonicalBody}`);
+}
+
 export function appendAuditEntry(
   chain: readonly AuditLedgerEntry[],
   input: AuditEntryInput

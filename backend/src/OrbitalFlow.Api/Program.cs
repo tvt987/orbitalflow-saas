@@ -262,6 +262,31 @@ app.MapPost("/api/v1/sprints/forecast", (SprintForecastRequest req) =>
 .WithName("RunMonteCarloSprintForecast")
 .WithTags("Sprint Forecasting");
 
+// POST /api/v1/sprints/wip-littles-law — Little's Law WIP cycle-time & bottleneck congestion analyzer
+app.MapPost("/api/v1/sprints/wip-littles-law", (WipLittlesLawRequest req) =>
+{
+    if (req.ActiveWipItems < 0 || req.WipLimit < 1 || req.WindowDays < 1)
+    {
+        return Results.BadRequest(new
+        {
+            error = "VALIDATION_FAILED",
+            message = "ActiveWipItems must be >= 0, WipLimit >= 1, and WindowDays >= 1."
+        });
+    }
+
+    var result = LittlesLawWipAnalyzer.Analyze(new LittlesLawWipInput(
+        ActiveWipItems: req.ActiveWipItems,
+        WipLimit: req.WipLimit,
+        CompletedItemsInWindow: req.CompletedItemsInWindow,
+        WindowDays: req.WindowDays,
+        RemainingStoryPoints: req.RemainingStoryPoints,
+        VelocityPointsPerDay: req.VelocityPointsPerDay));
+
+    return Results.Ok(result);
+})
+.WithName("AnalyzeSprintWipLittlesLaw")
+.WithTags("Sprint Forecasting");
+
 // GET /api/v1/webhooks/dlq — Inspect outgoing webhook & DLQ events
 app.MapGet("/api/v1/webhooks/dlq", (string? tenantId, InMemoryTenantStore store) =>
 {

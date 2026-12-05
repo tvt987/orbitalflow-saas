@@ -110,6 +110,73 @@ export interface SprintBurnupSummary {
   series: BurnupPoint[];
 }
 
+export type WipCongestionStatus = 'FLOW_HEALTHY' | 'AT_CAPACITY' | 'BOTTLENECK_OVERLOAD';
+
+export interface LittlesLawWipInput {
+  activeWipItems: number;
+  wipLimit: number;
+  completedItemsInWindow: number;
+  windowDays: number;
+  remainingStoryPoints: number;
+  velocityPointsPerDay: number;
+}
+
+export interface LittlesLawWipResult {
+  activeWipItems: number;
+  wipLimit: number;
+  throughputItemsPerDay: number;
+  cycleTimeDays: number;
+  leadTimeDays: number;
+  wipUtilizationRatio: number;
+  queueWaitDays: number;
+  congestionStatus: WipCongestionStatus;
+}
+
+/**
+ * Computes exact Little's Law (W = L / lambda) cycle time, Kingman-inspired WIP
+ * congestion wait penalty, and story-point lead time — bit-identical with .NET 10
+ * LittlesLawWipAnalyzer.
+ */
+export function computeLittlesLawWip(input: LittlesLawWipInput): LittlesLawWipResult {
+  const activeWipItems = Math.max(0, Math.round(input.activeWipItems));
+  const wipLimit = Math.max(1, Math.round(input.wipLimit));
+  const windowDays = Math.max(1, Math.round(input.windowDays));
+  const completedItems = Math.max(0, Math.round(input.completedItemsInWindow));
+  const remainingPts = Math.max(0, Math.round(input.remainingStoryPoints));
+  const velocityPtsPerDay = Math.max(0.1, Number(input.velocityPointsPerDay) || 0.1);
+
+  const rawThroughput = completedItems > 0 ? completedItems / windowDays : 0.25;
+  const throughputItemsPerDay = Number(rawThroughput.toFixed(4));
+  const cycleTimeDays =
+    activeWipItems === 0 ? 0 : Number((activeWipItems / rawThroughput).toFixed(2));
+  const leadTimeDays =
+    remainingPts === 0 ? 0 : Number((remainingPts / velocityPtsPerDay).toFixed(2));
+  const rawUtil = activeWipItems / wipLimit;
+  const wipUtilizationRatio = Number(rawUtil.toFixed(4));
+
+  const overloadExcess = Math.max(0, activeWipItems - wipLimit);
+  const queueWaitDays =
+    overloadExcess === 0 ? 0 : Number((overloadExcess / rawThroughput).toFixed(2));
+
+  let congestionStatus: WipCongestionStatus = 'FLOW_HEALTHY';
+  if (rawUtil > 1.0) {
+    congestionStatus = 'BOTTLENECK_OVERLOAD';
+  } else if (rawUtil >= 0.8) {
+    congestionStatus = 'AT_CAPACITY';
+  }
+
+  return {
+    activeWipItems,
+    wipLimit,
+    throughputItemsPerDay,
+    cycleTimeDays,
+    leadTimeDays,
+    wipUtilizationRatio,
+    queueWaitDays,
+    congestionStatus,
+  };
+}
+
 export const DEFAULT_WIP_LIMITS: WipLimits = {
   backlog: 99,
   in_progress: 3,

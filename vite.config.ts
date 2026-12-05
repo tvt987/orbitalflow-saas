@@ -9,47 +9,46 @@ export default defineConfig({
     target: 'es2022',
     sourcemap: false,
     outDir: 'dist',
+    modulePreload: {
+      resolveDependencies(_filename, deps) {
+        return deps.filter((dep) => !dep.includes('workbench-deep'));
+      },
+    },
     rollupOptions: {
       output: {
-        manualChunks(id) {
-          if (id.includes('node_modules/react') || id.includes('node_modules/react-dom')) {
+        manualChunks(rawId) {
+          const id = rawId.split('\\').join('/');
+          if (
+            id.includes('/node_modules/react/') ||
+            id.includes('/node_modules/react-dom/') ||
+            id.includes('/node_modules/scheduler/')
+          ) {
             return 'react-vendor';
           }
-          if (id.includes('/src/components/WarRoomLiveStage')) {
-            return 'module-warroom';
+          if (
+            id.includes('/src/components/CoupledWorkbenchSection') ||
+            id.includes('/src/components/SprintBoardGanttView') ||
+            id.includes('/src/components/MonteCarloForecastView') ||
+            id.includes('/src/components/FeatureFlagsExperimentLab') ||
+            id.includes('/src/components/BillingUsageView') ||
+            id.includes('/src/components/WebhookDlqConsole') ||
+            id.includes('/src/components/ApiWebhooksView') ||
+            id.includes('/src/components/RbacAuditView') ||
+            id.includes('/src/components/ArchitectureProofView') ||
+            id.includes('/src/components/IssueDetailDrawer') ||
+            id.includes('/src/engines/billingMeterEngine') ||
+            id.includes('/src/engines/featureFlagsEngine') ||
+            id.includes('/src/engines/markdownParser')
+          ) {
+            return 'workbench-deep';
           }
-          if (id.includes('/src/components/SprintBoardGanttView')) {
-            return 'module-sprint';
-          }
-          if (id.includes('/src/components/MonteCarloForecastView')) {
-            return 'module-forecast';
-          }
-          if (id.includes('/src/engines/featureFlagsEngine') || id.includes('/src/components/FeatureFlagsExperimentLab')) {
-            return 'module-flags-ab';
-          }
-          if (id.includes('/src/components/WebhookDlqConsole')) {
-            return 'module-webhook-dlq';
-          }
-          if (id.includes('/src/engines/warRoomLiveEngine')) {
-            return 'module-warroom-engine';
-          }
-          if (id.includes('/src/engines/')) {
-            return 'engines';
-          }
-          if (id.includes('/src/components/BillingUsageView')) {
-            return 'module-billing';
-          }
-          if (id.includes('/src/components/ApiWebhooksView')) {
-            return 'module-webhooks';
-          }
-          if (id.includes('/src/components/RbacAuditView')) {
-            return 'module-audit';
-          }
-          if (id.includes('/src/components/ArchitectureProofView')) {
-            return 'module-architecture';
-          }
-          if (id.includes('/src/components/IssueDetailDrawer')) {
-            return 'module-issue-drawer';
+          if (
+            id.includes('/src/components/WarRoomLiveStage') ||
+            id.includes('/src/engines/warRoomLiveEngine') ||
+            id.includes('/src/engines/sprintGanttEngine') ||
+            id.includes('/src/engines/monteCarloSprintEngine')
+          ) {
+            return 'warroom-stage';
           }
           return undefined;
         },

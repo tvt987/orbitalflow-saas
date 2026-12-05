@@ -254,7 +254,7 @@ export const IssueDetailDrawer: React.FC<IssueDetailDrawerProps> = ({
     >
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-slate-900/35 backdrop-blur-[1px]"
+        className="fixed inset-0 bg-slate-900/45"
         onClick={onClose}
         aria-hidden="true"
       />

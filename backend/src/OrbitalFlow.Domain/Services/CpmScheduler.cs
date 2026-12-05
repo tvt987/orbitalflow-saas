@@ -130,7 +130,7 @@ public static class CpmScheduler
         foreach (var id in topoOrder)
         {
             var duration = Math.Max(1, byId[id].DurationDays);
-            var earlyStart = 0;
+            var earlyStart = Math.Max(0, byId[id].StartOffsetDays);
             foreach (var depId in validDeps[id])
             {
                 earlyStart = Math.Max(earlyStart, ef[depId]);
@@ -195,10 +195,16 @@ public static class CpmScheduler
             nodeMap[id] = node;
         }
 
-        // Reconstruct primary zero-float critical path chain
+        // Reconstruct primary zero-float critical path chain (supports ES=0 and SNET starts)
         var criticalPathIds = new List<string>();
         var criticalPathKeys = new List<string>();
-        var firstCritical = nodes.FirstOrDefault(n => n.IsCritical && n.EarlyStart == 0);
+        var firstCritical = nodes
+            .Where(n => n.IsCritical && !n.Dependencies.Any(dId =>
+                nodeMap.TryGetValue(dId, out var pred) &&
+                pred.IsCritical &&
+                pred.EarlyFinish == n.EarlyStart))
+            .OrderBy(n => n.EarlyStart)
+            .FirstOrDefault();
         if (firstCritical is not null)
         {
             var visited = new HashSet<string>(StringComparer.Ordinal);
@@ -242,7 +248,7 @@ public static class CpmScheduler
             CriticalPathIds: criticalPathIds,
             CriticalPathKeys: criticalPathKeys,
             CriticalTaskCount: criticalCount,
-            AverageSlackDays: Math.Round((double)totalSlackSum / nodes.Count, 2),
+            AverageSlackDays: Math.Round((double)totalSlackSum / nodes.Count, 2, MidpointRounding.AwayFromZero),
             DependencyEdges: edges);
     }
 }

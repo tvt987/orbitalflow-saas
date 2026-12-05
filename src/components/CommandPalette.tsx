@@ -125,7 +125,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     if (open) {
       setQuery('');
       setActiveIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 10);
+      setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 10);
     }
   }, [open]);
 
@@ -154,7 +154,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-slate-900/45 backdrop-blur-[1px]"
+      className="no-print fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-slate-900/50"
       onClick={onClose}
       role="dialog"
       aria-modal="true"

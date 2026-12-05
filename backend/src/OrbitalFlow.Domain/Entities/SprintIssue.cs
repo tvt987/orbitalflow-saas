@@ -21,4 +21,5 @@ public sealed record SprintIssue(
     IReadOnlyList<string> Dependencies,
     IReadOnlyList<string> Tags,
     IReadOnlyList<IssueComment> Comments,
-    int? CompletedDay = null);
+    int? CompletedDay = null,
+    int StartOffsetDays = 0);

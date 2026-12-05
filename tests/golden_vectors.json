@@ -1,0 +1,894 @@
+{
+  "schemaVersion": "wave11.orbitalflow.golden.v1",
+  "description": "Cross-runtime mathematical parity vectors verified identically by Vitest FE and .NET 10 xUnit BE",
+  "kahnAndCpmVectors": [
+    {
+      "id": "acme_6_node_convergent_dag",
+      "tasks": [
+        {
+          "id": "acm-101",
+          "key": "ACM-101",
+          "title": "PostgreSQL RLS migration",
+          "status": "done",
+          "durationDays": 3,
+          "startOffsetDays": 0,
+          "dependencies": []
+        },
+        {
+          "id": "acm-102",
+          "key": "ACM-102",
+          "title": "Redis idempotency lock",
+          "status": "done",
+          "durationDays": 4,
+          "startOffsetDays": 0,
+          "dependencies": [
+            "acm-101"
+          ]
+        },
+        {
+          "id": "acm-103",
+          "key": "ACM-103",
+          "title": "Webhook HMAC middleware",
+          "status": "in_review",
+          "durationDays": 2,
+          "startOffsetDays": 0,
+          "dependencies": [
+            "acm-101"
+          ]
+        },
+        {
+          "id": "acm-104",
+          "key": "ACM-104",
+          "title": "Graduated billing aggregator",
+          "status": "in_progress",
+          "durationDays": 4,
+          "startOffsetDays": 0,
+          "dependencies": [
+            "acm-102"
+          ]
+        },
+        {
+          "id": "acm-105",
+          "key": "ACM-105",
+          "title": "Stripe proration invoice PDF",
+          "status": "in_progress",
+          "durationDays": 2,
+          "startOffsetDays": 0,
+          "dependencies": [
+            "acm-103"
+          ]
+        },
+        {
+          "id": "acm-106",
+          "key": "ACM-106",
+          "title": "SOC2 SHA-256 audit & 5k RPS test",
+          "status": "backlog",
+          "durationDays": 3,
+          "startOffsetDays": 0,
+          "dependencies": [
+            "acm-104",
+            "acm-105"
+          ]
+        }
+      ],
+      "expected": {
+        "hasCycle": false,
+        "cycleTaskIds": [],
+        "topoOrder": [
+          "acm-101",
+          "acm-102",
+          "acm-103",
+          "acm-104",
+          "acm-105",
+          "acm-106"
+        ],
+        "projectDurationDays": 14,
+        "criticalPathIds": [
+          "acm-101",
+          "acm-102",
+          "acm-104",
+          "acm-106"
+        ],
+        "criticalTaskCount": 4,
+        "averageSlackDays": 1.33,
+        "nodes": {
+          "acm-101": {
+            "es": 0,
+            "ef": 3,
+            "ls": 0,
+            "lf": 3,
+            "totalFloat": 0,
+            "freeFloat": 0,
+            "isCritical": true
+          },
+          "acm-102": {
+            "es": 3,
+            "ef": 7,
+            "ls": 3,
+            "lf": 7,
+            "totalFloat": 0,
+            "freeFloat": 0,
+            "isCritical": true
+          },
+          "acm-103": {
+            "es": 3,
+            "ef": 5,
+            "ls": 7,
+            "lf": 9,
+            "totalFloat": 4,
+            "freeFloat": 0,
+            "isCritical": false
+          },
+          "acm-104": {
+            "es": 7,
+            "ef": 11,
+            "ls": 7,
+            "lf": 11,
+            "totalFloat": 0,
+            "freeFloat": 0,
+            "isCritical": true
+          },
+          "acm-105": {
+            "es": 5,
+            "ef": 7,
+            "ls": 9,
+            "lf": 11,
+            "totalFloat": 4,
+            "freeFloat": 4,
+            "isCritical": false
+          },
+          "acm-106": {
+            "es": 11,
+            "ef": 14,
+            "ls": 11,
+            "lf": 14,
+            "totalFloat": 0,
+            "freeFloat": 0,
+            "isCritical": true
+          }
+        }
+      }
+    },
+    {
+      "id": "parallel_diamond_critical_path_flip",
+      "tasks": [
+        {
+          "id": "acm-101",
+          "key": "ACM-101",
+          "title": "PostgreSQL RLS migration",
+          "status": "done",
+          "durationDays": 3,
+          "startOffsetDays": 0,
+          "dependencies": []
+        },
+        {
+          "id": "acm-102",
+          "key": "ACM-102",
+          "title": "Redis idempotency lock",
+          "status": "done",
+          "durationDays": 4,
+          "startOffsetDays": 0,
+          "dependencies": [
+            "acm-101"
+          ]
+        },
+        {
+          "id": "acm-103",
+          "key": "ACM-103",
+          "title": "Webhook HMAC middleware",
+          "status": "in_review",
+          "durationDays": 7,
+          "startOffsetDays": 0,
+          "dependencies": [
+            "acm-101"
+          ]
+        },
+        {
+          "id": "acm-104",
+          "key": "ACM-104",
+          "title": "Graduated billing aggregator",
+          "status": "in_progress",
+          "durationDays": 4,
+          "startOffsetDays": 0,
+          "dependencies": [
+            "acm-102"
+          ]
+        },
+        {
+          "id": "acm-105",
+          "key": "ACM-105",
+          "title": "Stripe proration invoice PDF",
+          "status": "in_progress",
+          "durationDays": 2,
+          "startOffsetDays": 0,
+          "dependencies": [
+            "acm-103"
+          ]
+        },
+        {
+          "id": "acm-106",
+          "key": "ACM-106",
+          "title": "SOC2 SHA-256 audit & 5k RPS test",
+          "status": "backlog",
+          "durationDays": 3,
+          "startOffsetDays": 0,
+          "dependencies": [
+            "acm-104",
+            "acm-105"
+          ]
+        }
+      ],
+      "expected": {
+        "hasCycle": false,
+        "cycleTaskIds": [],
+        "topoOrder": [
+          "acm-101",
+          "acm-102",
+          "acm-103",
+          "acm-104",
+          "acm-105",
+          "acm-106"
+        ],
+        "projectDurationDays": 15,
+        "criticalPathIds": [
+          "acm-101",
+          "acm-103",
+          "acm-105",
+          "acm-106"
+        ],
+        "criticalTaskCount": 4,
+        "averageSlackDays": 0.33,
+        "nodes": {
+          "acm-101": {
+            "es": 0,
+            "ef": 3,
+            "ls": 0,
+            "lf": 3,
+            "totalFloat": 0,
+            "freeFloat": 0,
+            "isCritical": true
+          },
+          "acm-102": {
+            "es": 3,
+            "ef": 7,
+            "ls": 4,
+            "lf": 8,
+            "totalFloat": 1,
+            "freeFloat": 0,
+            "isCritical": false
+          },
+          "acm-103": {
+            "es": 3,
+            "ef": 10,
+            "ls": 3,
+            "lf": 10,
+            "totalFloat": 0,
+            "freeFloat": 0,
+            "isCritical": true
+          },
+          "acm-104": {
+            "es": 7,
+            "ef": 11,
+            "ls": 8,
+            "lf": 12,
+            "totalFloat": 1,
+            "freeFloat": 1,
+            "isCritical": false
+          },
+          "acm-105": {
+            "es": 10,
+            "ef": 12,
+            "ls": 10,
+            "lf": 12,
+            "totalFloat": 0,
+            "freeFloat": 0,
+            "isCritical": true
+          },
+          "acm-106": {
+            "es": 12,
+            "ef": 15,
+            "ls": 12,
+            "lf": 15,
+            "totalFloat": 0,
+            "freeFloat": 0,
+            "isCritical": true
+          }
+        }
+      }
+    },
+    {
+      "id": "snet_blocker_ripple_cascade",
+      "tasks": [
+        {
+          "id": "acm-101",
+          "key": "ACM-101",
+          "title": "Root schema",
+          "status": "done",
+          "durationDays": 3,
+          "startOffsetDays": 0,
+          "dependencies": []
+        },
+        {
+          "id": "acm-102",
+          "key": "ACM-102",
+          "title": "Delayed Redis lock (+3d blocker)",
+          "status": "in_progress",
+          "durationDays": 4,
+          "startOffsetDays": 6,
+          "dependencies": [
+            "acm-101"
+          ]
+        },
+        {
+          "id": "acm-104",
+          "key": "ACM-104",
+          "title": "Downstream aggregator",
+          "status": "backlog",
+          "durationDays": 4,
+          "startOffsetDays": 0,
+          "dependencies": [
+            "acm-102"
+          ]
+        }
+      ],
+      "expected": {
+        "hasCycle": false,
+        "cycleTaskIds": [],
+        "topoOrder": [
+          "acm-101",
+          "acm-102",
+          "acm-104"
+        ],
+        "projectDurationDays": 14,
+        "criticalPathIds": [
+          "acm-102",
+          "acm-104"
+        ],
+        "criticalTaskCount": 2,
+        "averageSlackDays": 1,
+        "nodes": {
+          "acm-101": {
+            "es": 0,
+            "ef": 3,
+            "ls": 3,
+            "lf": 6,
+            "totalFloat": 3,
+            "freeFloat": 3,
+            "isCritical": false
+          },
+          "acm-102": {
+            "es": 6,
+            "ef": 10,
+            "ls": 6,
+            "lf": 10,
+            "totalFloat": 0,
+            "freeFloat": 0,
+            "isCritical": true
+          },
+          "acm-104": {
+            "es": 10,
+            "ef": 14,
+            "ls": 10,
+            "lf": 14,
+            "totalFloat": 0,
+            "freeFloat": 0,
+            "isCritical": true
+          }
+        }
+      }
+    },
+    {
+      "id": "cycle_2_node_mutual",
+      "tasks": [
+        {
+          "id": "cyc-1",
+          "key": "CYC-1",
+          "title": "Service A",
+          "status": "backlog",
+          "durationDays": 2,
+          "startOffsetDays": 0,
+          "dependencies": [
+            "cyc-2"
+          ]
+        },
+        {
+          "id": "cyc-2",
+          "key": "CYC-2",
+          "title": "Service B",
+          "status": "backlog",
+          "durationDays": 3,
+          "startOffsetDays": 0,
+          "dependencies": [
+            "cyc-1"
+          ]
+        }
+      ],
+      "expected": {
+        "hasCycle": true,
+        "cycleTaskIds": [
+          "cyc-1",
+          "cyc-2"
+        ],
+        "projectDurationDays": 0
+      }
+    },
+    {
+      "id": "cycle_3_node_downstream_of_valid_root",
+      "tasks": [
+        {
+          "id": "root-0",
+          "key": "ACM-200",
+          "title": "Clean Root",
+          "status": "done",
+          "durationDays": 2,
+          "startOffsetDays": 0,
+          "dependencies": []
+        },
+        {
+          "id": "ring-1",
+          "key": "ACM-201",
+          "title": "Ring Node 1",
+          "status": "in_progress",
+          "durationDays": 3,
+          "startOffsetDays": 0,
+          "dependencies": [
+            "root-0",
+            "ring-3"
+          ]
+        },
+        {
+          "id": "ring-2",
+          "key": "ACM-202",
+          "title": "Ring Node 2",
+          "status": "backlog",
+          "durationDays": 2,
+          "startOffsetDays": 0,
+          "dependencies": [
+            "ring-1"
+          ]
+        },
+        {
+          "id": "ring-3",
+          "key": "ACM-203",
+          "title": "Ring Node 3",
+          "status": "backlog",
+          "durationDays": 4,
+          "startOffsetDays": 0,
+          "dependencies": [
+            "ring-2"
+          ]
+        }
+      ],
+      "expected": {
+        "hasCycle": true,
+        "cycleTaskIds": [
+          "ring-1",
+          "ring-2",
+          "ring-3"
+        ],
+        "projectDurationDays": 0
+      }
+    }
+  ],
+  "littlesLawWipVectors": [
+    {
+      "id": "nominal_acme_flow",
+      "input": {
+        "activeWipItems": 3,
+        "wipLimit": 5,
+        "completedItemsInWindow": 4,
+        "windowDays": 8,
+        "remainingStoryPoints": 23,
+        "velocityPointsPerDay": 2.3
+      },
+      "expected": {
+        "throughputItemsPerDay": 0.5,
+        "cycleTimeDays": 6,
+        "leadTimeDays": 10,
+        "wipUtilizationRatio": 0.6,
+        "queueWaitDays": 0,
+        "congestionStatus": "FLOW_HEALTHY"
+      }
+    },
+    {
+      "id": "at_capacity_review_lane",
+      "input": {
+        "activeWipItems": 4,
+        "wipLimit": 5,
+        "completedItemsInWindow": 5,
+        "windowDays": 10,
+        "remainingStoryPoints": 18,
+        "velocityPointsPerDay": 1.8
+      },
+      "expected": {
+        "throughputItemsPerDay": 0.5,
+        "cycleTimeDays": 8,
+        "leadTimeDays": 10,
+        "wipUtilizationRatio": 0.8,
+        "queueWaitDays": 0,
+        "congestionStatus": "AT_CAPACITY"
+      }
+    },
+    {
+      "id": "bottleneck_overload_surge",
+      "input": {
+        "activeWipItems": 7,
+        "wipLimit": 4,
+        "completedItemsInWindow": 4,
+        "windowDays": 8,
+        "remainingStoryPoints": 32,
+        "velocityPointsPerDay": 1.6
+      },
+      "expected": {
+        "throughputItemsPerDay": 0.5,
+        "cycleTimeDays": 14,
+        "leadTimeDays": 20,
+        "wipUtilizationRatio": 1.75,
+        "queueWaitDays": 6,
+        "congestionStatus": "BOTTLENECK_OVERLOAD"
+      }
+    },
+    {
+      "id": "zero_wip_idle_board",
+      "input": {
+        "activeWipItems": 0,
+        "wipLimit": 4,
+        "completedItemsInWindow": 6,
+        "windowDays": 12,
+        "remainingStoryPoints": 0,
+        "velocityPointsPerDay": 2.5
+      },
+      "expected": {
+        "throughputItemsPerDay": 0.5,
+        "cycleTimeDays": 0,
+        "leadTimeDays": 0,
+        "wipUtilizationRatio": 0,
+        "queueWaitDays": 0,
+        "congestionStatus": "FLOW_HEALTHY"
+      }
+    }
+  ],
+  "monteCarloVectors": {
+    "mulberry32Seed20261127First5": [
+      0.5312688171,
+      0.1714522932,
+      0.6793673253,
+      0.8126092919,
+      0.1753725975
+    ],
+    "scenarios": [
+      {
+        "id": "acme_baseline_135pts_500runs",
+        "input": {
+          "remainingStoryPoints": 135,
+          "historicalThroughputs": [
+            21,
+            24,
+            27,
+            23,
+            29,
+            25,
+            31,
+            22,
+            26,
+            28
+          ],
+          "scopeCreepPercent": 0,
+          "teamCapacityPercent": 0,
+          "iterations": 500,
+          "sprintLengthDays": 14,
+          "seed": 20261127,
+          "startDateIso": "2026-11-30"
+        },
+        "expected": {
+          "effectiveStoryPoints": 135,
+          "meanVelocityPerSprint": 25.6,
+          "effectiveMeanVelocity": 25.6,
+          "velocityStdDev": 3.04,
+          "minSprints": 4.4,
+          "maxSprints": 6.31,
+          "p50": {
+            "percentile": 50,
+            "sprints": 5.24,
+            "days": 74,
+            "projectedDateIso": "2027-02-12"
+          },
+          "p85": {
+            "percentile": 85,
+            "sprints": 5.61,
+            "days": 79,
+            "projectedDateIso": "2027-02-17"
+          },
+          "p95": {
+            "percentile": 95,
+            "sprints": 5.8,
+            "days": 82,
+            "projectedDateIso": "2027-02-20"
+          }
+        }
+      },
+      {
+        "id": "acme_scope_creep_25pct_500runs",
+        "input": {
+          "remainingStoryPoints": 135,
+          "historicalThroughputs": [
+            21,
+            24,
+            27,
+            23,
+            29,
+            25,
+            31,
+            22,
+            26,
+            28
+          ],
+          "scopeCreepPercent": 25,
+          "teamCapacityPercent": 0,
+          "iterations": 500,
+          "sprintLengthDays": 14,
+          "seed": 20261127,
+          "startDateIso": "2026-11-30"
+        },
+        "expected": {
+          "effectiveStoryPoints": 169,
+          "meanVelocityPerSprint": 25.6,
+          "effectiveMeanVelocity": 25.6,
+          "velocityStdDev": 3.04,
+          "minSprints": 5.51,
+          "maxSprints": 7.79,
+          "p50": {
+            "percentile": 50,
+            "sprints": 6.55,
+            "days": 92,
+            "projectedDateIso": "2027-03-02"
+          },
+          "p85": {
+            "percentile": 85,
+            "sprints": 6.95,
+            "days": 98,
+            "projectedDateIso": "2027-03-08"
+          },
+          "p95": {
+            "percentile": 95,
+            "sprints": 7.17,
+            "days": 101,
+            "projectedDateIso": "2027-03-11"
+          }
+        }
+      },
+      {
+        "id": "nordic_capacity_minus15pct_500runs",
+        "input": {
+          "remainingStoryPoints": 115,
+          "historicalThroughputs": [
+            18,
+            22,
+            25,
+            20,
+            27,
+            23,
+            19,
+            26,
+            24,
+            21
+          ],
+          "scopeCreepPercent": 10,
+          "teamCapacityPercent": -15,
+          "iterations": 500,
+          "sprintLengthDays": 14,
+          "seed": 20261201,
+          "startDateIso": "2026-11-30"
+        },
+        "expected": {
+          "effectiveStoryPoints": 127,
+          "meanVelocityPerSprint": 22.5,
+          "effectiveMeanVelocity": 19.13,
+          "velocityStdDev": 2.87,
+          "minSprints": 5.57,
+          "maxSprints": 8.03,
+          "p50": {
+            "percentile": 50,
+            "sprints": 6.66,
+            "days": 94,
+            "projectedDateIso": "2027-03-04"
+          },
+          "p85": {
+            "percentile": 85,
+            "sprints": 7.06,
+            "days": 99,
+            "projectedDateIso": "2027-03-09"
+          },
+          "p95": {
+            "percentile": 95,
+            "sprints": 7.36,
+            "days": 104,
+            "projectedDateIso": "2027-03-14"
+          }
+        }
+      }
+    ]
+  },
+  "rbacAndTenantIsolationVectors": {
+    "roleCapabilityCounts": {
+      "Owner": 20,
+      "Admin": 19,
+      "Member": 8,
+      "Viewer": 5
+    },
+    "evaluations": [
+      {
+        "actorTenantId": "org-nordic",
+        "resourceTenantId": "org-acme",
+        "role": "Owner",
+        "capability": "issue:read",
+        "expectedAllowed": false,
+        "expectedReasonCode": "TENANT_MISMATCH"
+      },
+      {
+        "actorTenantId": "org-pacific",
+        "resourceTenantId": "org-acme",
+        "role": "Admin",
+        "capability": "billing:manage",
+        "expectedAllowed": false,
+        "expectedReasonCode": "TENANT_MISMATCH"
+      },
+      {
+        "actorTenantId": "org-acme",
+        "resourceTenantId": "org-acme",
+        "role": "Owner",
+        "capability": "org:settings",
+        "expectedAllowed": true,
+        "expectedReasonCode": "ALLOWED"
+      },
+      {
+        "actorTenantId": "org-acme",
+        "resourceTenantId": "org-acme",
+        "role": "Admin",
+        "capability": "org:settings",
+        "expectedAllowed": false,
+        "expectedReasonCode": "INSUFFICIENT_ROLE"
+      },
+      {
+        "actorTenantId": "org-acme",
+        "resourceTenantId": "org-acme",
+        "role": "Admin",
+        "capability": "webhook:dlq_replay",
+        "expectedAllowed": true,
+        "expectedReasonCode": "ALLOWED"
+      },
+      {
+        "actorTenantId": "org-acme",
+        "resourceTenantId": "org-acme",
+        "role": "Member",
+        "capability": "webhook:dlq_replay",
+        "expectedAllowed": false,
+        "expectedReasonCode": "INSUFFICIENT_ROLE"
+      },
+      {
+        "actorTenantId": "org-acme",
+        "resourceTenantId": "org-acme",
+        "role": "Member",
+        "capability": "issue:write",
+        "expectedAllowed": true,
+        "expectedReasonCode": "ALLOWED"
+      },
+      {
+        "actorTenantId": "org-acme",
+        "resourceTenantId": "org-acme",
+        "role": "Viewer",
+        "capability": "issue:write",
+        "expectedAllowed": false,
+        "expectedReasonCode": "INSUFFICIENT_ROLE"
+      },
+      {
+        "actorTenantId": "org-acme",
+        "resourceTenantId": "org-acme",
+        "role": "Viewer",
+        "capability": "audit:read",
+        "expectedAllowed": true,
+        "expectedReasonCode": "ALLOWED"
+      }
+    ],
+    "canonicalAuditChain": {
+      "genesisHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "entries": [
+        {
+          "seq": 1,
+          "id": "aud_00001",
+          "timestampUtc": "2026-11-30T08:00:00.0000000+00:00",
+          "tenantId": "org-acme",
+          "actor": "claire.vance@acmefintech.co.uk",
+          "role": "Owner",
+          "action": "org.rls_policy_verified",
+          "category": "governance",
+          "target": "tenant_id=org-acme",
+          "outcome": "allowed",
+          "detail": "Verified PostgreSQL FORCE ROW LEVEL SECURITY across 14 tenant tables.",
+          "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "expectedHash": "bbd38a29819473ef5c4b1384db2ebd7ce62c79878a4c9029aecc1f949c48093e"
+        },
+        {
+          "seq": 2,
+          "id": "aud_00002",
+          "timestampUtc": "2026-11-30T08:04:12.0000000+00:00",
+          "tenantId": "org-acme",
+          "actor": "intruder@nordichealth.se",
+          "role": "Owner",
+          "action": "rbac.denied.issue:read",
+          "category": "governance",
+          "target": "issues:list",
+          "outcome": "denied",
+          "detail": "Cross-tenant access denied: header X-Tenant-Id 'org-nordic' cannot access tenant 'org-acme'.",
+          "prevHash": "bbd38a29819473ef5c4b1384db2ebd7ce62c79878a4c9029aecc1f949c48093e",
+          "expectedHash": "7686cb2536783b70a92d2afee1503654a7988ac813fbaa0ecce26e17d5da63d1"
+        }
+      ]
+    }
+  },
+  "billingAndFlagsVectors": {
+    "prorationInvoices": [
+      {
+        "id": "acme_growth_18_to_24_scale10",
+        "planId": "growth",
+        "currentSeats": 18,
+        "targetSeats": 24,
+        "daysRemaining": 14,
+        "daysInCycle": 30,
+        "apiCallsCount": 1420000,
+        "taxRatePercent": 20,
+        "taxLabel": "UK VAT",
+        "couponCode": "SCALE10",
+        "expected": {
+          "baseSeatSubtotalCents": 106200,
+          "netProrationCents": 16520,
+          "usageSubtotalCents": 230400,
+          "subtotalCents": 353120,
+          "discountCents": 35312,
+          "taxableAmountCents": 317808,
+          "taxCents": 63562,
+          "totalDueCents": 381370
+        }
+      },
+      {
+        "id": "nordic_enterprise_100_to_80_orbit20_cap",
+        "planId": "enterprise",
+        "currentSeats": 100,
+        "targetSeats": 80,
+        "daysRemaining": 15,
+        "daysInCycle": 30,
+        "apiCallsCount": 500000,
+        "taxRatePercent": 0,
+        "taxLabel": "Reverse Charge",
+        "couponCode": "ORBIT20",
+        "expected": {
+          "baseSeatSubtotalCents": 990000,
+          "netProrationCents": -99000,
+          "usageSubtotalCents": 80000,
+          "subtotalCents": 971000,
+          "discountCents": 150000,
+          "taxableAmountCents": 821000,
+          "taxCents": 0,
+          "totalDueCents": 821000
+        }
+      }
+    ],
+    "fnv1aVectors": [
+      {
+        "input": "",
+        "expectedUint32": 2166136261,
+        "expectedHex": "811c9dc5"
+      },
+      {
+        "input": "foobar",
+        "expectedUint32": 3214735720,
+        "expectedHex": "bf9cf968"
+      },
+      {
+        "input": "redis-lua-voucher-engine:org-acme",
+        "expectedUint32": 1832330186,
+        "expectedHex": "6d3723ca"
+      }
+    ]
+  }
+}

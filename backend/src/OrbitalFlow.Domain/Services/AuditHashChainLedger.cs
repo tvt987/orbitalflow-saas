@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using OrbitalFlow.Domain.Entities;
 
@@ -15,6 +16,11 @@ public sealed record AuditChainVerificationResult(
 public static class AuditHashChainLedger
 {
     public const string GenesisHash = "0000000000000000000000000000000000000000000000000000000000000000";
+
+    private static readonly JsonSerializerOptions CanonicalJsonOptions = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
 
     public static string ComputeEntryHash(
         int seq,
@@ -44,7 +50,7 @@ public static class AuditHashChainLedger
             outcome,
             detail,
             prevHash
-        });
+        }, CanonicalJsonOptions);
 
         var payload = $"{prevHash}|{canonicalBody}";
         var hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(payload));

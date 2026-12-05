@@ -6,26 +6,26 @@
 }
 
 :root {
-  --bg-canvas: #f8fafc;
+  --bg-canvas: #f6f8fc;
   --bg-surface: #ffffff;
-  --bg-subtle: #f1f5f9;
+  --bg-subtle: #eef2f8;
   --bg-elevated: #ffffff;
-  --border-hairline: #e2e8f0;
-  --border-strong: #cbd5e1;
+  --border-hairline: #dce3f0;
+  --border-strong: #c2cde0;
   --ink-primary: #0f172a;
-  --ink-secondary: #475569;
-  --ink-muted: #64748b;
-  --brand-primary: #4f46e5;
-  --brand-hover: #4338ca;
+  --ink-secondary: #334155;
+  --ink-muted: #475569;
+  --brand-primary: #4338ca;
+  --brand-hover: #3730a3;
   --brand-tint: #eef2ff;
   --brand-border: #c7d2fe;
-  --emerald-fg: #059669;
+  --emerald-fg: #047857;
   --emerald-bg: #ecfdf5;
   --emerald-border: #a7f3d0;
-  --amber-fg: #d97706;
+  --amber-fg: #b45309;
   --amber-bg: #fffbeb;
   --amber-border: #fde68a;
-  --danger-fg: #dc2626;
+  --danger-fg: #b91c1c;
   --danger-bg: #fef2f2;
   --danger-border: #fecaca;
 }
@@ -38,21 +38,21 @@
   --border-hairline: #1f2937;
   --border-strong: #334155;
   --ink-primary: #f8fafc;
-  --ink-secondary: #cbd5e1;
-  --ink-muted: #94a3b8;
-  --brand-primary: #6366f1;
-  --brand-hover: #818cf8;
-  --brand-tint: rgba(99, 102, 241, 0.14);
-  --brand-border: rgba(99, 102, 241, 0.35);
+  --ink-secondary: #e2e8f0;
+  --ink-muted: #cbd5e1;
+  --brand-primary: #818cf8;
+  --brand-hover: #a5b4fc;
+  --brand-tint: rgba(99, 102, 241, 0.16);
+  --brand-border: rgba(129, 140, 248, 0.38);
   --emerald-fg: #34d399;
-  --emerald-bg: rgba(16, 185, 129, 0.14);
-  --emerald-border: rgba(16, 185, 129, 0.35);
+  --emerald-bg: rgba(16, 185, 129, 0.15);
+  --emerald-border: rgba(52, 211, 153, 0.38);
   --amber-fg: #fbbf24;
-  --amber-bg: rgba(245, 158, 11, 0.14);
-  --amber-border: rgba(245, 158, 11, 0.35);
-  --danger-fg: #f87171;
-  --danger-bg: rgba(239, 68, 68, 0.14);
-  --danger-border: rgba(239, 68, 68, 0.35);
+  --amber-bg: rgba(245, 158, 11, 0.15);
+  --amber-border: rgba(251, 191, 36, 0.38);
+  --danger-fg: #fb7185;
+  --danger-bg: rgba(244, 63, 94, 0.15);
+  --danger-border: rgba(251, 113, 133, 0.38);
 }
 
 html,
@@ -65,6 +65,9 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: clip;
+}
+
+.scroll-contain {
   overscroll-behavior: contain;
 }
 
@@ -104,7 +107,6 @@ a,
   border: 1px solid var(--border-hairline);
 }
 
-/* Crisp custom scrollbars for horizontal Gantt/tables */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -119,7 +121,6 @@ a,
   border-radius: 9999px;
 }
 
-/* A4 Commercial Invoice Print Layout */
 @media print {
   @page {
     size: A4 portrait;
