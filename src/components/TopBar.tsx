@@ -6,6 +6,7 @@ import {
 } from '../engines/rbacEngine';
 import type { Locale, ModuleId, Translations } from '../i18n/translations';
 import {
+  BookOpenIcon,
   BroadcastIcon,
   GlobeIcon,
   LockIcon,
@@ -33,6 +34,8 @@ interface TopBarProps {
   lastSyncPulseAt: number;
   onToggleShortcutsHelp?: () => void;
   shortcutsOpen?: boolean;
+  onOpenDocs?: () => void;
+  docsOpen?: boolean;
 }
 
 const IMPERSONATION_ROLES: readonly { role: RbacRole; label: string; slug: string }[] = [
@@ -59,6 +62,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   lastSyncPulseAt,
   onToggleShortcutsHelp,
   shortcutsOpen,
+  onOpenDocs,
+  docsOpen = false,
 }) => {
   return (
     <header
@@ -97,7 +102,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <span className="hidden xl:inline" style={{ color: 'var(--ink-muted)' }}>
             /
           </span>
-          <span className="font-semibold">{t.nav[activeModule].title}</span>
+          <span className="font-semibold truncate">{t.nav[activeModule].title}</span>
         </div>
       </div>
 
@@ -201,6 +206,33 @@ export const TopBar: React.FC<TopBarProps> = ({
               </span>
             )}
           </div>
+        )}
+
+        {onOpenDocs && (
+          <button
+            type="button"
+            data-testid="project-docs-launcher"
+            aria-haspopup="dialog"
+            aria-expanded={docsOpen}
+            onClick={onOpenDocs}
+            aria-label={locale === 'vi' ? 'Mở Tài Liệu Dự Án' : 'Open Project Documentation'}
+            title={
+              locale === 'vi'
+                ? 'Tài Liệu & Kiến Trúc Dự Án (4 tệp Markdown)'
+                : 'Project Documentation & Tech Architecture (4 standalone docs)'
+            }
+            className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0"
+            style={{
+              backgroundColor: docsOpen ? 'var(--brand-primary)' : 'var(--brand-tint)',
+              border: `1px solid ${docsOpen ? 'var(--brand-primary)' : 'var(--brand-border)'}`,
+              color: docsOpen ? '#FFFFFF' : 'var(--brand-primary)',
+            }}
+          >
+            <BookOpenIcon className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline whitespace-nowrap">
+              {locale === 'vi' ? 'Tài Liệu' : 'Docs & Tech'}
+            </span>
+          </button>
         )}
 
         <button

@@ -28,8 +28,30 @@ import {
   createUnifiedCpuTelemetryGuard,
   detectCanvasRenderTier,
   formatFpsTelemetry,
-  shouldRunRafLoop,
 } from '../engines/studioMotion';
+import {
+  LIVING_WORLD_PHASES,
+  LIVING_WORLD_PHASE_ORDER,
+  type LivingWorldDirectorState,
+  type LivingWorldPhaseId,
+  advanceLivingWorldState,
+  computeDeploymentDrones,
+  computeMultiRegionTelemetry,
+  computeOperatorsPose,
+  createInitialLivingWorldState,
+  getNextLivingWorldPhase,
+  getPhaseLabel,
+  getPhaseSummary,
+  selectLivingWorldPhase,
+  shouldStepLivingWorld,
+  toggleLivingWorldAutoCycle,
+} from '../engines/warRoomLivingWorldEngine';
+import {
+  drawAutonomousDronesAndBeams,
+  drawCurvedConsoleAndOperators,
+  drawLaunchPadAndPipelineGates,
+  drawMissionControlEnvironment,
+} from './warRoomLivingWorldRenderer';
 import type { Locale, ModuleId, Translations } from '../i18n/translations';
 import {
   AlertTriangleIcon,
@@ -143,7 +165,14 @@ interface GanttDragPreview {
 }
 
 interface HoverHitTarget {
-  kind: 'valve' | 'canary_cluster' | 'stable_cluster' | 'ingress' | 'task';
+  kind:
+    | 'valve'
+    | 'canary_cluster'
+    | 'stable_cluster'
+    | 'ingress'
+    | 'task'
+    | 'director_operator'
+    | 'ops_operator';
   taskId?: string;
   x: number;
   y: number;
@@ -334,7 +363,7 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
   const pausedRef = useRef(isPaused);
   pausedRef.current = isPaused;
 
-  const [canvasDims, setCanvasDims] = useState<{ w: number; h: number }>({ w: 1080, h: 564 });
+  const [canvasDims, setCanvasDims] = useState<{ w: number; h: number }>({ w: 1080, h: 608 });
   const [xRayMode, setXRayMode] = useState(false);
   const [ghostsEnabled, setGhostsEnabled] = useState(true);
   const [timelineZoom, setTimelineZoom] = useState(1.0);
@@ -345,11 +374,34 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
   const [dragPreview, setDragPreview] = useState<GanttDragPreview | null>(null);
   const [cascadedIds, setCascadedIds] = useState<string[]>([]);
 
+  // Wave 18 Living World Choreography Director state (0Hz React churn during rAF!)
+  const [livingPhase, setLivingPhase] = useState<LivingWorldPhaseId>('sprint_dispatch');
+  const [autoCycle, setAutoCycle] = useState<boolean>(true);
+  const directorRef = useRef<LivingWorldDirectorState>(
+    createInitialLivingWorldState('sprint_dispatch', true)
+  );
+  const phaseProgressRef = useRef<HTMLDivElement | null>(null);
+
   const tierInfo = useMemo(() => detectCanvasRenderTier(), []);
   const pipeSyncRef = useRef<(() => void) | null>(null);
   const flushPaintRef = useRef<((snapImmediate: boolean) => void) | null>(null);
   const hoverTargetRef = useRef<HoverHitTarget | null>(null);
   const lastCursorBroadcastRef = useRef<number>(0);
+
+  const handleSelectLivingPhase = useCallback((nextPhase: LivingWorldPhaseId) => {
+    directorRef.current = selectLivingWorldPhase(directorRef.current, nextPhase, {
+      disableAutoCycle: true,
+    });
+    setLivingPhase(nextPhase);
+    setAutoCycle(false);
+    flushPaintRef.current?.(false);
+  }, []);
+
+  const handleToggleAutoCycle = useCallback(() => {
+    directorRef.current = toggleLivingWorldAutoCycle(directorRef.current);
+    setAutoCycle(directorRef.current.autoCycle);
+    flushPaintRef.current?.(false);
+  }, []);
 
   const canaryState = useMemo(
     () => persistedCanaryState ?? createInitialCanaryPipeState(org.id),
@@ -413,14 +465,14 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
   const baseGanttDays = Math.max(16, cpm.projectDurationDays + 2, deliveryImpact.slaTargetDay + 2);
   const visibleGanttDays = Math.max(10, Math.min(28, Math.round(baseGanttDays / timelineZoom)));
 
-  // Responsive HiDPI container measurement (guarantees >= 564px height on desktop)
+  // Responsive HiDPI container measurement (guarantees spacious Living World Upper Deck + Gantt CPM Lower Deck)
   useEffect(() => {
     const wrap = canvasWrapRef.current;
     if (!wrap) return;
     const updateSizes = () => {
       const rect = wrap.getBoundingClientRect();
       const w = Math.max(320, Math.round(rect.width || wrap.clientWidth || 1080));
-      const h = w < 640 ? 520 : 568;
+      const h = w < 640 ? 540 : 608;
       setCanvasDims((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
     };
     updateSizes();
@@ -489,6 +541,8 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
     }
 
     setInlineRbacNotice(null);
+    directorRef.current = selectLivingWorldPhase(directorRef.current, 'incident_auto_heal');
+    setLivingPhase('incident_auto_heal');
     onCanaryStateChange(
       spikeRes.state,
       spikeRes.auditAction,
@@ -527,6 +581,8 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
       return;
     }
     setInlineRbacNotice(null);
+    directorRef.current = selectLivingWorldPhase(directorRef.current, 'global_rollout');
+    setLivingPhase('global_rollout');
     onCanaryStateChange(
       result.state,
       result.auditAction,
@@ -737,7 +793,7 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
   const getStageGeometry = useCallback(
     (W: number, H: number, nodeCount: number, ganttDays: number) => {
       const isCompact = W < 640;
-      const upperH = Math.round(H * 0.42);
+      const upperH = Math.round(H * (isCompact ? 0.5 : 0.54));
       const rulerH = 26;
       const lowerTop = upperH + rulerH;
       const lowerH = Math.max(120, H - lowerTop - 6);
@@ -748,22 +804,34 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
       const pxPerDay = plotW / Math.max(1, ganttDays);
       const rowH = lowerH / Math.max(1, nodeCount);
 
-      const valveX = W * (isCompact ? 0.46 : 0.44);
-      const valveY = upperH * 0.52;
-      const valveR = isCompact ? 24 : 34;
+      const valveX = W * (isCompact ? 0.47 : 0.45);
+      const valveY = isCompact ? 82 : 98;
+      const valveR = isCompact ? 20 : 30;
 
       const ingressW = isCompact ? 92 : 148;
-      const ingressH = isCompact ? 56 : 66;
+      const ingressH = isCompact ? 50 : 60;
       const ingressX = isCompact ? 8 : 18;
       const ingressY = valveY - ingressH / 2;
 
-      const clusterW = isCompact ? 118 : 196;
-      const clusterH = isCompact ? 56 : 66;
+      const clusterW = isCompact ? 110 : 196;
+      const clusterH = isCompact ? 48 : 60;
       const clusterX = W - clusterW - (isCompact ? 8 : 18);
-      const canaryCenterY = upperH * 0.28;
-      const stableCenterY = upperH * 0.76;
+      const canaryCenterY = isCompact ? 56 : 64;
+      const stableCenterY = isCompact ? 112 : 136;
+
+      // Living World human operator center anchors (matched with warRoomLivingWorldRenderer.ts)
+      const bayLeft = isCompact ? 10 : ingressX + ingressW + 58;
+      const bayRight = isCompact ? W - 10 : clusterX - 18;
+      const bayW = Math.max(240, bayRight - bayLeft);
+      const bayCX = (bayLeft + bayRight) / 2;
+      const consoleTopY = upperH - (isCompact ? 34 : 44);
+      const operatorSpread = isCompact ? Math.min(92, bayW * 0.28) : Math.min(205, bayW * 0.29);
+      const mayaX = bayCX - operatorSpread;
+      const kaiX = bayCX + operatorSpread;
 
       return {
+        W,
+        H,
         isCompact,
         upperH,
         rulerH,
@@ -787,6 +855,9 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
         clusterH,
         canaryCenterY,
         stableCenterY,
+        consoleTopY,
+        mayaX,
+        kaiX,
       };
     },
     []
@@ -840,6 +911,25 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
         return { hit: { kind: 'stable_cluster', x: localX, y: localY }, pxPerDay: g.pxPerDay };
       }
 
+      // Hit-test sculpted Living World human operators (VP Maya Lin & AI Ops Kai Sato)
+      const opRadX = g.isCompact ? 26 : 38;
+      const opTopY = g.consoleTopY - (g.isCompact ? 62 : 98);
+      const opBotY = g.consoleTopY + 24;
+      if (
+        Math.abs(localX - g.mayaX) <= opRadX &&
+        localY >= opTopY &&
+        localY <= opBotY
+      ) {
+        return { hit: { kind: 'director_operator', x: localX, y: localY }, pxPerDay: g.pxPerDay };
+      }
+      if (
+        Math.abs(localX - g.kaiX) <= opRadX &&
+        localY >= opTopY &&
+        localY <= opBotY
+      ) {
+        return { hit: { kind: 'ops_operator', x: localX, y: localY }, pxPerDay: g.pxPerDay };
+      }
+
       if (localY >= g.lowerTop && snap.cpm.nodes.length > 0) {
         const rowIdx = Math.floor((localY - g.lowerTop) / g.rowH);
         const node = snap.cpm.nodes[rowIdx];
@@ -889,7 +979,12 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
 
       if (!hit) {
         canvas.style.cursor = linkMode ? 'crosshair' : 'default';
-      } else if (hit.kind === 'valve' || hit.kind === 'canary_cluster') {
+      } else if (
+        hit.kind === 'valve' ||
+        hit.kind === 'canary_cluster' ||
+        hit.kind === 'director_operator' ||
+        hit.kind === 'ops_operator'
+      ) {
         canvas.style.cursor = 'pointer';
       } else if (hit.kind === 'task') {
         canvas.style.cursor = linkMode
@@ -948,6 +1043,12 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
         return;
       }
 
+      if (hit.kind === 'director_operator' || hit.kind === 'ops_operator') {
+        const nextPhase = getNextLivingWorldPhase(directorRef.current.phase);
+        handleSelectLivingPhase(nextPhase);
+        return;
+      }
+
       if (hit.kind === 'task' && hit.taskId) {
         if (linkMode) {
           handleLinkTaskClick(hit.taskId);
@@ -978,6 +1079,7 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
       handleInjectChaosAndBlocker,
       handleLinkTaskClick,
       handleResetHealthyAndSchedule,
+      handleSelectLivingPhase,
       handleSetRollout,
       hitTestCanvasPoint,
       linkMode,
@@ -1069,6 +1171,12 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
     let isDisposed = false;
     let lastDrawCalls = 18;
     let lastTriangles = 3840;
+    let lastSyncedPhase: LivingWorldPhaseId = directorRef.current.phase;
+    let isHostBgPaused = false;
+    let prefersReducedMotion =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        : false;
 
     const publishMetrics = (disposedFlag: boolean) => {
       const cur = telemetryGuard.current();
@@ -1103,6 +1211,24 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
       let drawPasses = 0;
       const stepDt = Math.max(dtSec, 0);
       elapsedTotalSec += stepDt;
+
+      // Advance Living World Choreography Director (zero 60Hz setState — only notifies React on phase transitions!)
+      directorRef.current = advanceLivingWorldState(directorRef.current, stepDt, {
+        paused: pausedRef.current || isHostBgPaused,
+        reducedMotion: prefersReducedMotion,
+      });
+      const dirState = directorRef.current;
+      if (dirState.phase !== lastSyncedPhase) {
+        lastSyncedPhase = dirState.phase;
+        setLivingPhase(dirState.phase);
+      }
+      if (phaseProgressRef.current) {
+        const pct = dirState.autoCycle
+          ? Math.max(4, Math.min(100, (dirState.phaseElapsedSec / dirState.phaseDwellSec) * 100))
+          : 100;
+        phaseProgressRef.current.style.width = `${pct.toFixed(1)}%`;
+      }
+
       const dampDt = Math.max(stepDt, 1 / 120);
       const targetRollout = isTripped ? 0 : st.rolloutPct;
       const targetGate = isTripped ? 1 : 0;
@@ -1115,6 +1241,57 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
       }
       shockwavePhase = (shockwavePhase + stepDt * 1.45) % 1;
       dagPulsePhase = (dagPulsePhase + stepDt * 0.65) % 1;
+
+      const trunkStartX = g.ingressX + g.ingressW;
+      const trunkEndX = g.valveX - g.valveR - 4;
+      const branchStartX = g.valveX + g.valveR + 4;
+      const branchEndX = g.clusterX;
+
+      const canaryP0 = { x: branchStartX, y: g.valveY - 9 };
+      const canaryP1 = { x: branchStartX + (branchEndX - branchStartX) * 0.4, y: g.valveY - 12 };
+      const canaryP2 = { x: branchStartX + (branchEndX - branchStartX) * 0.54, y: g.canaryCenterY };
+      const canaryP3 = { x: branchEndX, y: g.canaryCenterY };
+
+      const stableP0 = { x: branchStartX, y: g.valveY + 9 };
+      const stableP1 = { x: branchStartX + (branchEndX - branchStartX) * 0.4, y: g.valveY + 12 };
+      const stableP2 = { x: branchStartX + (branchEndX - branchStartX) * 0.54, y: g.stableCenterY };
+      const stableP3 = { x: branchEndX, y: g.stableCenterY };
+
+      const livingInput = {
+        ctx,
+        g,
+        isDark,
+        isVi: snap.isVi,
+        isTripped,
+        phase: dirState.phase,
+        elapsedSec: elapsedTotalSec,
+        phaseElapsedSec: dirState.phaseElapsedSec,
+        operators: computeOperatorsPose(elapsedTotalSec, dirState.phase, isTripped),
+        drones: computeDeploymentDrones(elapsedTotalSec, dirState.phase, isTripped),
+        regions: computeMultiRegionTelemetry(elapsedTotalSec, dirState.phase, st.rolloutPct, isTripped),
+        trunkStartX,
+        trunkEndX,
+        canaryCurve: {
+          p0x: canaryP0.x,
+          p0y: canaryP0.y,
+          p1x: canaryP1.x,
+          p1y: canaryP1.y,
+          p2x: canaryP2.x,
+          p2y: canaryP2.y,
+          p3x: canaryP3.x,
+          p3y: canaryP3.y,
+        },
+        stableCurve: {
+          p0x: stableP0.x,
+          p0y: stableP0.y,
+          p1x: stableP1.x,
+          p1y: stableP1.y,
+          p2x: stableP2.x,
+          p2y: stableP2.y,
+          p3x: stableP3.x,
+          p3y: stableP3.y,
+        },
+      };
 
       // ======================================================================
       // PASS 1: DUAL-DECK ARCHITECTURAL SURFACES + CACHED GRID TEXTURE BLIT
@@ -1151,6 +1328,9 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
         drawPasses++;
       }
 
+      // Living World Mission Control architectural floor, region wall monitors & global rollout wave
+      drawPasses += drawMissionControlEnvironment(livingInput);
+
       // Full-deck atmospheric wash on Chaos Trip or X-Ray Cutaway (delivers rich visual state signal)
       if (isTripped || isDegraded || snap.xRayMode) {
         const washGrad = ctx.createRadialGradient(
@@ -1178,20 +1358,6 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
       // ======================================================================
       // PASS 2: UPPER DECK — CANARY ROLLOUT CONDUITS & SPLITTER VALVE
       // ======================================================================
-      const trunkStartX = g.ingressX + g.ingressW;
-      const trunkEndX = g.valveX - g.valveR - 4;
-      const branchStartX = g.valveX + g.valveR + 4;
-      const branchEndX = g.clusterX;
-
-      const canaryP0 = { x: branchStartX, y: g.valveY - 9 };
-      const canaryP1 = { x: branchStartX + (branchEndX - branchStartX) * 0.4, y: g.valveY - 12 };
-      const canaryP2 = { x: branchStartX + (branchEndX - branchStartX) * 0.54, y: g.canaryCenterY };
-      const canaryP3 = { x: branchEndX, y: g.canaryCenterY };
-
-      const stableP0 = { x: branchStartX, y: g.valveY + 9 };
-      const stableP1 = { x: branchStartX + (branchEndX - branchStartX) * 0.4, y: g.valveY + 12 };
-      const stableP2 = { x: branchStartX + (branchEndX - branchStartX) * 0.54, y: g.stableCenterY };
-      const stableP3 = { x: branchEndX, y: g.stableCenterY };
 
       const pipeTrunkW = g.isCompact ? 16 : 22;
       const canaryFrac = Math.max(0.14, visualRollout / 100);
@@ -1509,16 +1675,16 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = eyebrowCol;
-        ctx.font = `700 ${g.isCompact ? 7.5 : 8.5}px "JetBrains Mono", monospace`;
-        ctx.fillText(eyebrow, cx + 9, cy + 13);
+        ctx.font = `700 ${g.isCompact ? 7.2 : 8.2}px "JetBrains Mono", monospace`;
+        ctx.fillText(eyebrow, cx + 9, cy + (g.isCompact ? 10 : 12));
 
         ctx.fillStyle = isDark ? '#F8FAFC' : '#0F172A';
-        ctx.font = `700 ${g.isCompact ? 10.5 : 13.5}px "JetBrains Mono", monospace`;
-        ctx.fillText(headline, cx + 9, cy + (g.isCompact ? 30 : 34));
+        ctx.font = `700 ${g.isCompact ? 10.0 : 13.0}px "JetBrains Mono", monospace`;
+        ctx.fillText(headline, cx + 9, cy + (g.isCompact ? 25 : 31));
 
         ctx.fillStyle = subCol;
-        ctx.font = `600 ${g.isCompact ? 7.2 : 9}px "JetBrains Mono", monospace`;
-        ctx.fillText(subline, cx + 9, cy + (g.isCompact ? 45 : 53));
+        ctx.font = `600 ${g.isCompact ? 7.0 : 8.8}px "JetBrains Mono", monospace`;
+        ctx.fillText(subline, cx + 9, cy + (g.isCompact ? 39 : 48));
         ctx.restore();
       };
 
@@ -1632,12 +1798,12 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
         ctx.restore();
         drawPasses++;
 
-        // X-Ray Cutaway Mode Diagnostic Overlay Panel in Upper-Center Bay
+        // X-Ray Cutaway Mode Diagnostic Overlay Panel cleanly tucked above Trunk Conduit
         if (snap.xRayMode && !isTripped) {
           const xrW = 248;
-          const xrH = 56;
-          const xrX = Math.round(g.valveX - xrW / 2);
-          const xrY = 10;
+          const xrH = 50;
+          const xrX = Math.max(g.ingressX + g.ingressW + 12, Math.round(g.valveX - xrW - 14));
+          const xrY = 33;
           ctx.save();
           drawRoundedRectPath(ctx, xrX, xrY, xrW, xrH, 8);
           ctx.fillStyle = isDark ? 'rgba(30, 27, 75, 0.92)' : 'rgba(238, 242, 255, 0.96)';
@@ -1649,27 +1815,34 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
           ctx.textAlign = 'left';
           ctx.textBaseline = 'top';
           ctx.fillStyle = isDark ? '#C7D2FE' : '#3730A3';
-          ctx.font = '700 8.5px "JetBrains Mono", monospace';
-          ctx.fillText("X-RAY LITTLE'S LAW & MONTE-CARLO CONE", xrX + 9, xrY + 7);
+          ctx.font = '700 8px "JetBrains Mono", monospace';
+          ctx.fillText("X-RAY LITTLE'S LAW & MONTE-CARLO CONE", xrX + 9, xrY + 6);
 
           ctx.fillStyle = isDark ? '#F8FAFC' : '#0F172A';
-          ctx.font = '700 10.5px "JetBrains Mono", monospace';
+          ctx.font = '700 10px "JetBrains Mono", monospace';
           ctx.fillText(
             `WIP ${snap.wipStats.activeWipItems}/${snap.wipStats.wipLimit} \u00b7 Cycle W=${snap.wipStats.cycleTimeDays}d \u00b7 \u03BB=${snap.wipStats.throughputItemsPerDay}/d`,
             xrX + 9,
-            xrY + 22
+            xrY + 19
           );
           ctx.fillStyle = isDark ? '#34D399' : '#047857';
-          ctx.font = '600 9px "JetBrains Mono", monospace';
+          ctx.font = '600 8.5px "JetBrains Mono", monospace';
           ctx.fillText(
             `MC P50 ${snap.deliveryImpact.forecast.p50.days}d | P85 ${snap.deliveryImpact.forecast.p85.days}d | P95 ${snap.deliveryImpact.forecast.p95.days}d`,
             xrX + 9,
-            xrY + 39
+            xrY + 34
           );
           ctx.restore();
           drawPasses++;
         }
       }
+
+      // ======================================================================
+      // PASS 4B: WAVE 18 LIVING WORLD — LAUNCH PAD, GATES, OPERATORS & DRONES
+      // ======================================================================
+      drawPasses += drawLaunchPadAndPipelineGates(livingInput);
+      drawPasses += drawCurvedConsoleAndOperators(livingInput);
+      drawPasses += drawAutonomousDronesAndBeams(livingInput);
 
       // ======================================================================
       // PASS 5: MACHINED DECK DIVIDER & GANTT DAY-SCALE RULER
@@ -2078,7 +2251,17 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
         ctx.save();
         for (const cur of cursors) {
           const cx = Math.max(g.railW + 20, Math.min(W - 150, cur.xNorm * W));
-          const cy = Math.max(24, Math.min(H - 36, cur.yNorm * H));
+          let cy = Math.max(30, Math.min(H - 36, cur.yNorm * H));
+          // Keep simulated teammate cursors clear of the sculpted human operators' faces
+          if (
+            cur.source === 'ghost' &&
+            cy >= g.consoleTopY - 118 &&
+            cy <= g.upperH + 4 &&
+            cx >= g.mayaX - 75 &&
+            cx <= g.kaiX + 75
+          ) {
+            cy = Math.min(H - 42, g.lowerTop + 26 + (cur.name === 'Minh' ? 46 : 8));
+          }
           ctx.beginPath();
           ctx.moveTo(cx, cy);
           ctx.lineTo(cx + 12, cy + 5);
@@ -2109,6 +2292,7 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
       if (hover) {
         let title = '';
         let detail = '';
+        const activeSpec = LIVING_WORLD_PHASES[dirState.phase];
         if (hover.kind === 'valve') {
           title = `Splitter Valve \u00b7 ${st.rolloutPct}% Canary`;
           detail = `Click to cycle rollout \u00b7 Breaker: ${st.circuitState}`;
@@ -2121,6 +2305,20 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
         } else if (hover.kind === 'ingress') {
           title = `Global Edge Ingress \u00b7 ${st.rps} RPS`;
           detail = `${st.serviceName} \u00b7 Tenant ${snap.orgPrefix}`;
+        } else if (hover.kind === 'director_operator') {
+          title = snap.isVi
+            ? 'Maya Lin \u00b7 Gi\u00e1m \u0111\u1ed1c Ph\u00e1t h\u00e0nh (VP Eng)'
+            : 'Maya Lin \u00b7 VP of Engineering / Release Director';
+          detail = `${snap.isVi ? activeSpec.directorStatusVi : activeSpec.directorStatusEn} \u00b7 ${
+            snap.isVi ? 'Nh\u1ea5p \u0111\u1ec3 chuy\u1ec3n pha' : 'Click to advance mission phase'
+          }`;
+        } else if (hover.kind === 'ops_operator') {
+          title = snap.isVi
+            ? 'Kai Sato \u00b7 Chuy\u00ean gia AI Ops Co-Pilot'
+            : 'Kai Sato \u00b7 AI Ops Co-Pilot Specialist';
+          detail = `${snap.isVi ? activeSpec.opsStatusVi : activeSpec.opsStatusEn} \u00b7 ${
+            snap.isVi ? 'Nh\u1ea5p \u0111\u1ec3 chuy\u1ec3n pha' : 'Click to advance mission phase'
+          }`;
         } else if (hover.kind === 'task' && hover.taskId) {
           const n = snap.cpm.nodeMap[hover.taskId];
           if (n) {
@@ -2153,30 +2351,39 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
         }
       }
 
-      lastDrawCalls = Math.max(6, Math.min(38, drawPasses));
+      lastDrawCalls = Math.max(6, Math.min(44, drawPasses));
       lastTriangles =
         particles.length * 12 +
-        960 +
+        1640 +
         nodes.length * 96 +
         snap.cpm.edges.length * 64 +
         (snap.xRayMode ? 520 : 280);
     };
 
-    // Frame Pacing Loop (Rule 9 + Rule 11: yield via setTimeout on SwiftShader so screenshots never stall!)
+    // Frame Pacing Loop (Rule 9 + Rule 11 + Wave 18: respects document.hidden, IO, tvt:pause-bg-webgl & prefers-reduced-motion!)
     let rafId = 0;
     let paceTimerId: number | null = null;
     let lastFrameNow = 0;
     let isDocHidden = typeof document !== 'undefined' ? document.hidden : false;
     let isCanvasVisible = true;
 
+    const canAnimateNow = () =>
+      shouldStepLivingWorld({
+        isDocumentHidden: isDocHidden,
+        isIntersecting: isCanvasVisible,
+        isUserPaused: pausedRef.current,
+        isHostBgPaused,
+        prefersReducedMotion,
+      });
+
     const scheduleNext = () => {
       if (isDisposed || rafId !== 0 || paceTimerId !== null) return;
-      if (!shouldRunRafLoop(isDocHidden, isCanvasVisible, pausedRef.current)) return;
+      if (!canAnimateNow()) return;
 
       if (tierInfo.minFrameIntervalMs > 0) {
         paceTimerId = window.setTimeout(() => {
           paceTimerId = null;
-          if (!isDisposed && shouldRunRafLoop(isDocHidden, isCanvasVisible, pausedRef.current)) {
+          if (!isDisposed && canAnimateNow()) {
             rafId = window.requestAnimationFrame(runFrame);
           }
         }, tierInfo.minFrameIntervalMs);
@@ -2187,7 +2394,7 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
 
     const runFrame = (nowMs: number) => {
       rafId = 0;
-      if (isDisposed || !shouldRunRafLoop(isDocHidden, isCanvasVisible, pausedRef.current)) {
+      if (isDisposed || !canAnimateNow()) {
         return;
       }
       const rawDt = lastFrameNow === 0 ? 0.016 : Math.min(Math.max((nowMs - lastFrameNow) / 1000, 0), 0.05);
@@ -2206,7 +2413,7 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
     };
 
     const syncLoop = () => {
-      if (shouldRunRafLoop(isDocHidden, isCanvasVisible, pausedRef.current)) {
+      if (canAnimateNow()) {
         scheduleNext();
       } else {
         if (rafId) {
@@ -2219,7 +2426,7 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
         }
         lastFrameNow = 0;
         paintFrame(performance.now(), 0);
-        if (pausedRef.current) {
+        if (pausedRef.current || isHostBgPaused) {
           setFpsPillText(formatFpsTelemetry(0, 0, true));
         }
         publishMetrics(false);
@@ -2233,6 +2440,23 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
       syncLoop();
     };
     document.addEventListener('visibilitychange', onVisibility);
+
+    const onBgPauseEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ paused?: boolean } | boolean>).detail;
+      isHostBgPaused = typeof detail === 'boolean' ? detail : Boolean(detail?.paused);
+      syncLoop();
+    };
+    window.addEventListener('tvt:pause-bg-webgl', onBgPauseEvent);
+
+    const reducedMotionMq =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    const onReducedMotionChange = (ev: MediaQueryListEvent) => {
+      prefersReducedMotion = ev.matches;
+      syncLoop();
+    };
+    reducedMotionMq?.addEventListener?.('change', onReducedMotionChange);
 
     const io =
       typeof IntersectionObserver !== 'undefined'
@@ -2265,6 +2489,8 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
       if (rafId) window.cancelAnimationFrame(rafId);
       if (paceTimerId !== null) window.clearTimeout(paceTimerId);
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('tvt:pause-bg-webgl', onBgPauseEvent);
+      reducedMotionMq?.removeEventListener?.('change', onReducedMotionChange);
       io?.disconnect();
       publishMetrics(true);
     };
@@ -2273,6 +2499,7 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
   useEffect(() => {
     flushPaintRef.current?.(true);
   }, [
+    locale,
     darkMode,
     xRayMode,
     ghostsEnabled,
@@ -2663,6 +2890,123 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
                 <RedoIcon className="w-3.5 h-3.5" />
               </button>
             </div>
+          </div>
+        </div>
+
+        {/* WAVE 18 COMPACT 4-PHASE LIVING WORLD CHOREOGRAPHY DIRECTOR BAR (0 occlusion, 0 emojis) */}
+        <div
+          data-testid="living-world-choreography-bar"
+          className="px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderBottom: '1px solid var(--border-hairline)',
+          }}
+        >
+          <div
+            role="group"
+            aria-label={isVi ? 'K\u1ecbch b\u1ea3n v\u1eadn h\u00e0nh War-Room' : 'War-Room Mission Choreography Phases'}
+            className="flex flex-wrap items-center gap-1.5 min-w-0"
+          >
+            <span
+              className="hidden sm:inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider pr-1"
+              style={{ color: 'var(--ink-muted)' }}
+            >
+              <span
+                className="inline-block w-1.5 h-1.5 rounded-full"
+                style={{
+                  backgroundColor: darkMode
+                    ? LIVING_WORLD_PHASES[livingPhase].accentDarkHex
+                    : LIVING_WORLD_PHASES[livingPhase].accentHex,
+                }}
+              />
+              {isVi ? 'Đạo diễn:' : 'Director:'}
+            </span>
+
+            {LIVING_WORLD_PHASE_ORDER.map((phaseId) => {
+              const spec = LIVING_WORLD_PHASES[phaseId];
+              const isActive = livingPhase === phaseId;
+              const phaseAccent = darkMode ? spec.accentDarkHex : spec.accentHex;
+              return (
+                <button
+                  key={phaseId}
+                  type="button"
+                  data-testid={`living-phase-${phaseId}`}
+                  aria-pressed={isActive}
+                  onClick={() => handleSelectLivingPhase(phaseId)}
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer transition-colors"
+                  style={{
+                    backgroundColor: isActive ? phaseAccent : 'var(--bg-subtle)',
+                    color: isActive ? '#FFFFFF' : 'var(--ink-secondary)',
+                    border: `1px solid ${isActive ? phaseAccent : 'var(--border-hairline)'}`,
+                  }}
+                >
+                  <span
+                    className="font-mono text-[9.5px] opacity-80"
+                    aria-hidden="true"
+                  >
+                    {spec.code}
+                  </span>
+                  <span>{getPhaseLabel(phaseId, locale)}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 min-w-0">
+            <span
+              data-testid="living-phase-summary"
+              className="hidden xl:inline text-[11px] truncate max-w-[300px]"
+              style={{ color: 'var(--ink-muted)' }}
+              title={getPhaseSummary(livingPhase, locale)}
+            >
+              {getPhaseSummary(livingPhase, locale)}
+            </span>
+
+            <div
+              className="hidden md:block w-14 h-1.5 rounded-full overflow-hidden shrink-0"
+              style={{ backgroundColor: 'var(--bg-subtle)' }}
+              aria-hidden="true"
+            >
+              <div
+                ref={phaseProgressRef}
+                className="h-full rounded-full"
+                style={{
+                  width: autoCycle ? '18%' : '100%',
+                  backgroundColor: darkMode
+                    ? LIVING_WORLD_PHASES[livingPhase].accentDarkHex
+                    : LIVING_WORLD_PHASES[livingPhase].accentHex,
+                }}
+              />
+            </div>
+
+            <button
+              type="button"
+              data-testid="btn-living-autocycle"
+              aria-pressed={autoCycle}
+              onClick={handleToggleAutoCycle}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[10.5px] font-semibold cursor-pointer shrink-0"
+              style={{
+                backgroundColor: autoCycle ? 'var(--brand-tint)' : 'var(--bg-subtle)',
+                color: autoCycle ? 'var(--brand-primary)' : 'var(--ink-muted)',
+                border: `1px solid ${autoCycle ? 'var(--brand-border)' : 'var(--border-hairline)'}`,
+              }}
+            >
+              <span
+                className="inline-block w-1.5 h-1.5 rounded-full"
+                style={{
+                  backgroundColor: autoCycle ? 'var(--emerald-fg)' : 'var(--ink-muted)',
+                }}
+              />
+              <span>
+                {isVi
+                  ? autoCycle
+                    ? 'Tự động: BẬT'
+                    : 'Tự động: TẮT'
+                  : autoCycle
+                    ? 'Auto-Cycle: ON'
+                    : 'Auto-Cycle: OFF'}
+              </span>
+            </button>
           </div>
         </div>
 

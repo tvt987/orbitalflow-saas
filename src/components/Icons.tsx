@@ -290,3 +290,10 @@ export const UsersPresenceIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }
     <path d="M16 3.13a3.5 3.5 0 0 1 0 6.74" />
   </svg>
 );
+
+export const BookOpenIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M2 4.5h6.5A3.5 3.5 0 0 1 12 8v12a2.5 2.5 0 0 0-2.5-2.5H2z" />
+    <path d="M22 4.5h-6.5A3.5 3.5 0 0 0 12 8v12a2.5 2.5 0 0 1 2.5-2.5H22z" />
+  </svg>
+);

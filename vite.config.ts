@@ -44,7 +44,9 @@ export default defineConfig({
           }
           if (
             id.includes('/src/components/WarRoomLiveStage') ||
+            id.includes('/src/components/warRoomLivingWorldRenderer') ||
             id.includes('/src/engines/warRoomLiveEngine') ||
+            id.includes('/src/engines/warRoomLivingWorldEngine') ||
             id.includes('/src/engines/sprintGanttEngine') ||
             id.includes('/src/engines/monteCarloSprintEngine')
           ) {

@@ -69,6 +69,13 @@ const CoupledWorkbenchSection = React.lazy(() =>
   }))
 );
 
+// Strictly on-demand lazy Wave 18 Documentation Dossier chunk (0 bytes fetched at T=0!)
+const ProjectDocsDrawer = React.lazy(() =>
+  import('./components/ProjectDocsDrawer').then((m) => ({
+    default: m.ProjectDocsDrawer,
+  }))
+);
+
 interface ToastBanner {
   id: number;
   tone: 'denied' | 'info';
@@ -127,6 +134,7 @@ export const App: React.FC = () => {
   const [warRoomPaused, setWarRoomPaused] = useState(false);
   const [warRoomResetTick, setWarRoomResetTick] = useState(0);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [docsOpen, setDocsOpen] = useState(false);
   const [workbenchReady, setWorkbenchReady] = useState(false);
 
   const [activeOrgId, setActiveOrgId] = useState<string>(ORGANIZATIONS[0].id);
@@ -483,6 +491,7 @@ export const App: React.FC = () => {
           setShortcutsOpen(false);
           setPaletteOpen(false);
           setMobileMenuOpen(false);
+          setDocsOpen(false);
           break;
       }
     };
@@ -805,6 +814,8 @@ export const App: React.FC = () => {
           lastSyncPulseAt={lastSyncPulseAt}
           onToggleShortcutsHelp={() => setShortcutsOpen((v) => !v)}
           shortcutsOpen={shortcutsOpen}
+          onOpenDocs={() => setDocsOpen(true)}
+          docsOpen={docsOpen}
         />
 
         {toast && (
@@ -1018,6 +1029,17 @@ export const App: React.FC = () => {
         }}
         onQuickExportAudit={handleQuickExportAudit}
       />
+
+      {docsOpen && (
+        <Suspense fallback={null}>
+          <ProjectDocsDrawer
+            open={docsOpen}
+            onClose={() => setDocsOpen(false)}
+            locale={locale}
+            darkMode={darkMode}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };
