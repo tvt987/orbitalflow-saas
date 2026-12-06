@@ -386,7 +386,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {renderContent(collapsed, false)}
       </aside>
 
-      {/* Mobile Slide-Over Sidebar (0 backdrop-blur!) */}
+      {/* Mobile Slide-Over Sidebar (0!) */}
       {mobileOpen && (
         <div className="no-print fixed inset-0 z-50 lg:hidden flex">
           <div

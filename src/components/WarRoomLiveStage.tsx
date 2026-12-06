@@ -2678,7 +2678,7 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
             className="block w-full touch-pan-y"
           />
 
-          {/* Semi-opaque crisp banner when breaker trips (0 backdrop-blur per Rule 11!) */}
+          {/* Semi-opaque crisp banner when breaker trips (0 per Rule 11!) */}
           {isTripped && (
             <div
               data-testid="auto-rollback-canvas-banner"
