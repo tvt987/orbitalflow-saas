@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { startTransition, useDeferredValue, useMemo, useState } from 'react';
 import type { OrganizationProfile } from '../data/seedData';
 import {
   DEFAULT_FORECAST_BASELINES_BY_ORG,
@@ -39,9 +39,14 @@ export const MonteCarloForecastView: React.FC<MonteCarloForecastViewProps> = ({
   const [teamCapacityPercent, setTeamCapacityPercent] = useState<number>(0);
   const [hoveredBinIdx, setHoveredBinIdx] = useState<number | null>(null);
 
+  // Wave 19H: keep slider thumb/readout <16ms while deferring 500-run Monte Carlo histogram
+  const deferredTasks = useDeferredValue(tasks);
+  const deferredScopeCreep = useDeferredValue(scopeCreepPercent);
+  const deferredTeamCapacity = useDeferredValue(teamCapacityPercent);
+
   const backlogSummary = useMemo(
-    () => computeRemainingBacklogPoints(tasks, baseline.queuedRoadmapPoints),
-    [tasks, baseline.queuedRoadmapPoints]
+    () => computeRemainingBacklogPoints(deferredTasks, baseline.queuedRoadmapPoints),
+    [deferredTasks, baseline.queuedRoadmapPoints]
   );
 
   const forecast = useMemo(
@@ -49,8 +54,8 @@ export const MonteCarloForecastView: React.FC<MonteCarloForecastViewProps> = ({
       runMonteCarloSprintForecast({
         remainingStoryPoints: backlogSummary.totalBacklogPoints,
         historicalThroughputs: baseline.historicalThroughputs,
-        scopeCreepPercent,
-        teamCapacityPercent,
+        scopeCreepPercent: deferredScopeCreep,
+        teamCapacityPercent: deferredTeamCapacity,
         iterations: 500,
         sprintLengthDays: 14,
         seed: baseline.defaultSeed,
@@ -61,8 +66,8 @@ export const MonteCarloForecastView: React.FC<MonteCarloForecastViewProps> = ({
       baseline.historicalThroughputs,
       baseline.defaultSeed,
       baseline.startDateIso,
-      scopeCreepPercent,
-      teamCapacityPercent,
+      deferredScopeCreep,
+      deferredTeamCapacity,
     ]
   );
 
@@ -366,8 +371,10 @@ export const MonteCarloForecastView: React.FC<MonteCarloForecastViewProps> = ({
                       type="button"
                       data-testid={`forecast-preset-${preset.id}`}
                       onClick={() => {
-                        setScopeCreepPercent(preset.scope);
-                        setTeamCapacityPercent(preset.capacity);
+                        startTransition(() => {
+                          setScopeCreepPercent(preset.scope);
+                          setTeamCapacityPercent(preset.capacity);
+                        });
                       }}
                       className="px-2 py-1.5 rounded-lg text-[11px] font-medium text-left transition-colors cursor-pointer"
                       style={{

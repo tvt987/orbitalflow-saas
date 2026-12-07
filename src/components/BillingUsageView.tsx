@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { startTransition, useDeferredValue, useMemo, useState } from 'react';
 import type { OrganizationProfile } from '../data/seedData';
 import {
   BILLING_PLANS,
@@ -53,6 +53,7 @@ export const BillingUsageView: React.FC<BillingUsageViewProps> = ({
 }) => {
   const [couponInput, setCouponInput] = useState(billingState.couponCode ?? '');
   const canManage = canPerform(role, 'billing:manage');
+  const deferredBillingState = useDeferredValue(billingState);
 
   const invoice = useMemo(
     () =>
@@ -61,20 +62,20 @@ export const BillingUsageView: React.FC<BillingUsageViewProps> = ({
         orgName: org.name,
         orgTaxId: org.taxId,
         orgAddress: org.address,
-        planId: billingState.planId,
-        currentSeats: billingState.currentSeats,
-        targetSeats: billingState.targetSeats,
-        daysRemaining: billingState.daysRemaining,
+        planId: deferredBillingState.planId,
+        currentSeats: deferredBillingState.currentSeats,
+        targetSeats: deferredBillingState.targetSeats,
+        daysRemaining: deferredBillingState.daysRemaining,
         daysInCycle: org.daysInCycle,
-        apiCallsCount: billingState.apiCallsCount,
-        taxRatePercent: billingState.taxRatePercent,
-        taxLabel: billingState.taxLabel,
-        couponCode: billingState.couponCode,
+        apiCallsCount: deferredBillingState.apiCallsCount,
+        taxRatePercent: deferredBillingState.taxRatePercent,
+        taxLabel: deferredBillingState.taxLabel,
+        couponCode: deferredBillingState.couponCode,
         issueDateIso: '2026-11-27',
         dueDateIso: '2026-12-27',
         billingPeriodLabel: org.billingPeriodLabel,
       }),
-    [org, billingState]
+    [org, deferredBillingState]
   );
 
   const attemptMutate = (
@@ -95,7 +96,9 @@ export const BillingUsageView: React.FC<BillingUsageViewProps> = ({
       );
       return;
     }
-    mutate();
+    startTransition(() => {
+      mutate();
+    });
   };
 
   const handleExportCsv = () => {

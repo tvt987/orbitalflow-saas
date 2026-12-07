@@ -1,4 +1,13 @@
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  Suspense,
+  startTransition,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { OrganizationProfile } from '../data/seedData';
 import type { PolicyEvaluation, RbacRole } from '../engines/rbacEngine';
 import { canPerform } from '../engines/rbacEngine';
@@ -139,9 +148,11 @@ export const SprintBoardGanttView: React.FC<SprintBoardGanttViewProps> = ({
     );
   }, [tasks, ganttResize]);
 
+  const deferredDisplayTasks = useDeferredValue(displayTasks);
   const cpm = useMemo(() => computeCpmSchedule(displayTasks), [displayTasks]);
-  const dependencyEdges = useMemo(() => computeGanttDependencyEdges(cpm), [cpm]);
-  const burnup = useMemo(() => computeSprintBurnup(tasks, 14, 8), [tasks]);
+  const deferredCpm = useMemo(() => computeCpmSchedule(deferredDisplayTasks), [deferredDisplayTasks]);
+  const dependencyEdges = useMemo(() => computeGanttDependencyEdges(deferredCpm), [deferredCpm]);
+  const burnup = useMemo(() => computeSprintBurnup(deferredDisplayTasks, 14, 8), [deferredDisplayTasks]);
   const canWrite = canPerform(role, 'issue:write');
 
   const selectedTask = useMemo(
@@ -726,7 +737,7 @@ export const SprintBoardGanttView: React.FC<SprintBoardGanttViewProps> = ({
               key={id}
               type="button"
               data-testid={`sprint-tab-${id}`}
-              onClick={() => setSubTab(id)}
+              onClick={() => startTransition(() => setSubTab(id))}
               className="px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer"
               style={{
                 backgroundColor: subTab === id ? 'var(--bg-surface)' : 'transparent',

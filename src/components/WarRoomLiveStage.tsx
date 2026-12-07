@@ -1,4 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  startTransition,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { OrganizationProfile } from '../data/seedData';
 import type { PolicyEvaluation, RbacRole } from '../engines/rbacEngine';
 import { canPerform, getRoleDisplayLabel } from '../engines/rbacEngine';
@@ -52,6 +60,10 @@ import {
   drawLaunchPadAndPipelineGates,
   drawMissionControlEnvironment,
 } from './warRoomLivingWorldRenderer';
+import {
+  type WarRoomAudioFoleyController,
+  createWarRoomAudioFoley,
+} from '../engines/warroomAudioFoley';
 import type { Locale, ModuleId, Translations } from '../i18n/translations';
 import {
   AlertTriangleIcon,
@@ -66,6 +78,8 @@ import {
   TrendingChartIcon,
   UndoIcon,
   UsersPresenceIcon,
+  VolumeOffIcon,
+  VolumeOnIcon,
   ZapAlertIcon,
 } from './Icons';
 
@@ -128,6 +142,7 @@ interface WarRoomLiveStageProps {
   remotePeers: readonly RemotePeerCursorInput[];
   onLocalCursorBroadcast?: (xNorm: number, yNorm: number, actionBadge: string) => void;
   isPaused?: boolean;
+  docsOpen?: boolean;
   onTogglePause?: () => void;
   resetSignal?: number;
 }
@@ -345,6 +360,7 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
   remotePeers,
   onLocalCursorBroadcast,
   isPaused: externalPaused,
+  docsOpen = false,
   onTogglePause,
   resetSignal = 0,
 }) => {
@@ -355,13 +371,62 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
   const fpsPillRef = useRef<HTMLSpanElement | null>(null);
 
   const [internalPaused, setInternalPaused] = useState(false);
-  const isPaused = externalPaused ?? internalPaused;
+  const isPaused = Boolean(externalPaused ?? internalPaused) || docsOpen;
   const handleTogglePause = useCallback(() => {
     if (onTogglePause) onTogglePause();
     else setInternalPaused((p) => !p);
   }, [onTogglePause]);
   const pausedRef = useRef(isPaused);
   pausedRef.current = isPaused;
+
+  // Wave 19H Opt-In Procedural Web Audio War-Room Foley (strictly muted by default, 0 AudioContext until click)
+  const audioFoleyRef = useRef<WarRoomAudioFoleyController | null>(null);
+  if (audioFoleyRef.current === null) {
+    audioFoleyRef.current = createWarRoomAudioFoley();
+  }
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const hostBgPausedRef = useRef(false);
+
+  const syncAudioSilence = useCallback(() => {
+    const docHidden = typeof document !== 'undefined' ? document.hidden : false;
+    const shouldSilence = pausedRef.current || docsOpen || hostBgPausedRef.current || docHidden;
+    audioFoleyRef.current?.setSilenced(shouldSilence);
+  }, [docsOpen]);
+
+  const handleToggleSound = useCallback(() => {
+    const ctrl = audioFoleyRef.current;
+    if (!ctrl) return;
+    const next = ctrl.toggle();
+    setSoundEnabled(next);
+    if (next) {
+      syncAudioSilence();
+    }
+  }, [syncAudioSilence]);
+
+  useEffect(() => {
+    syncAudioSilence();
+  }, [isPaused, docsOpen, syncAudioSilence]);
+
+  useEffect(() => {
+    const onDocVis = () => syncAudioSilence();
+    const onHostBgPause = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ paused?: boolean } | boolean>).detail;
+      hostBgPausedRef.current = typeof detail === 'boolean' ? detail : Boolean(detail?.paused);
+      syncAudioSilence();
+    };
+    document.addEventListener('visibilitychange', onDocVis);
+    window.addEventListener('tvt:pause-bg-webgl', onHostBgPause);
+    return () => {
+      document.removeEventListener('visibilitychange', onDocVis);
+      window.removeEventListener('tvt:pause-bg-webgl', onHostBgPause);
+    };
+  }, [syncAudioSilence]);
+
+  useEffect(() => {
+    return () => {
+      audioFoleyRef.current?.dispose();
+    };
+  }, []);
 
   const [canvasDims, setCanvasDims] = useState<{ w: number; h: number }>({ w: 1080, h: 608 });
   const [xRayMode, setXRayMode] = useState(false);
@@ -392,14 +457,21 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
     directorRef.current = selectLivingWorldPhase(directorRef.current, nextPhase, {
       disableAutoCycle: true,
     });
-    setLivingPhase(nextPhase);
-    setAutoCycle(false);
+    audioFoleyRef.current?.playPhaseTransition(nextPhase);
+    startTransition(() => {
+      setLivingPhase(nextPhase);
+      setAutoCycle(false);
+    });
     flushPaintRef.current?.(false);
   }, []);
 
   const handleToggleAutoCycle = useCallback(() => {
     directorRef.current = toggleLivingWorldAutoCycle(directorRef.current);
-    setAutoCycle(directorRef.current.autoCycle);
+    audioFoleyRef.current?.playPipelineTick(0.85);
+    const nextAuto = directorRef.current.autoCycle;
+    startTransition(() => {
+      setAutoCycle(nextAuto);
+    });
     flushPaintRef.current?.(false);
   }, []);
 
@@ -433,17 +505,20 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
     return resizeTaskDuration(tasks, dragPreview.taskId, dragPreview.deltaDays).tasks;
   }, [tasks, dragPreview]);
 
+  // Keep CPM bars 60Hz immediate during drag while deferring 500-run Monte Carlo & WIP telemetry for <16ms INP
+  const deferredDisplayTasks = useDeferredValue(displayTasks);
+
   const cpm = useMemo(() => computeInteractiveCpmSchedule(displayTasks), [displayTasks]);
   const deliveryImpact = useMemo(
-    () => computeWarRoomDeliveryImpact(org.id, displayTasks, baselineTasks),
-    [org.id, displayTasks, baselineTasks]
+    () => computeWarRoomDeliveryImpact(org.id, deferredDisplayTasks, baselineTasks),
+    [org.id, deferredDisplayTasks, baselineTasks]
   );
-  const burnup = useMemo(() => computeSprintBurnup(displayTasks, 14, 8), [displayTasks]);
+  const burnup = useMemo(() => computeSprintBurnup(deferredDisplayTasks, 14, 8), [deferredDisplayTasks]);
   const wipStats = useMemo(() => {
-    const activeWip = displayTasks.filter(
+    const activeWip = deferredDisplayTasks.filter(
       (item) => item.status === 'in_progress' || item.status === 'in_review'
     ).length;
-    const completedCount = displayTasks.filter((item) => item.status === 'done').length;
+    const completedCount = deferredDisplayTasks.filter((item) => item.status === 'done').length;
     const combinedLimit = org.wipLimits.in_progress + org.wipLimits.in_review;
     return computeLittlesLawWip({
       activeWipItems: activeWip,
@@ -453,7 +528,7 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
       remainingStoryPoints: burnup.remainingPoints,
       velocityPointsPerDay: Math.max(0.5, burnup.velocityPointsPerDay),
     });
-  }, [burnup.remainingPoints, burnup.velocityPointsPerDay, displayTasks, org.wipLimits]);
+  }, [burnup.remainingPoints, burnup.velocityPointsPerDay, deferredDisplayTasks, org.wipLimits]);
 
   const criticalKeys = useMemo(
     () => cpm.criticalPathIds.map((id) => cpm.nodeMap[id]?.key).filter(Boolean),
@@ -518,14 +593,17 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
         }
         return;
       }
+      audioFoleyRef.current?.playPipelineTick(0.75 + (nextPct / 100) * 0.4);
       setInlineRbacNotice(null);
       setStatusNotice(null);
-      onCanaryStateChange(
-        result.state,
-        result.auditAction,
-        `${canaryState.serviceName}:${result.state.rolloutPct}%`,
-        result.auditDetail
-      );
+      startTransition(() => {
+        onCanaryStateChange(
+          result.state,
+          result.auditAction,
+          `${canaryState.serviceName}:${result.state.rolloutPct}%`,
+          result.auditDetail
+        );
+      });
     },
     [authContext, canaryState, onCanaryStateChange, onRbacDenied]
   );
@@ -542,14 +620,17 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
 
     setInlineRbacNotice(null);
     directorRef.current = selectLivingWorldPhase(directorRef.current, 'incident_auto_heal');
-    setLivingPhase('incident_auto_heal');
-    onCanaryStateChange(
-      spikeRes.state,
-      spikeRes.auditAction,
-      `${canaryState.serviceName}:0%`,
-      spikeRes.auditDetail,
-      `AUTO-ROLLBACK TRIPPED (6.80% 5xx > 2.5% SLA) \u00b7 Valve sealed 0%, 100% safe on ${spikeRes.state.stableVersion}.`
-    );
+    audioFoleyRef.current?.playSlaAlert();
+    startTransition(() => {
+      setLivingPhase('incident_auto_heal');
+      onCanaryStateChange(
+        spikeRes.state,
+        spikeRes.auditAction,
+        `${canaryState.serviceName}:0%`,
+        spikeRes.auditDetail,
+        `AUTO-ROLLBACK TRIPPED (6.80% 5xx > 2.5% SLA) \u00b7 Valve sealed 0%, 100% safe on ${spikeRes.state.stableVersion}.`
+      );
+    });
 
     // Couple blocker ripple propagation across CPM DAG (+3d slip on lead task)
     const blockerCandidate =
@@ -558,15 +639,17 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
     if (blockerCandidate) {
       const shiftRes = dragTaskShift(tasks, blockerCandidate.id, 3, authContext);
       if (shiftRes.ok && shiftRes.changed) {
-        setCascadedIds([blockerCandidate.id, ...shiftRes.cascadedTaskIds]);
-        setStatusNotice(shiftRes.message);
-        onTasksChange(
-          shiftRes.tasks,
-          'warroom.gantt.blocker_ripple_injected',
-          blockerCandidate.key,
-          shiftRes.message,
-          `Blocker +3d on ${blockerCandidate.key}`
-        );
+        startTransition(() => {
+          setCascadedIds([blockerCandidate.id, ...shiftRes.cascadedTaskIds]);
+          setStatusNotice(shiftRes.message);
+          onTasksChange(
+            shiftRes.tasks,
+            'warroom.gantt.blocker_ripple_injected',
+            blockerCandidate.key,
+            shiftRes.message,
+            `Blocker +3d on ${blockerCandidate.key}`
+          );
+        });
       }
     }
   }, [authContext, canaryState, cpm.nodeMap, onCanaryStateChange, onRbacDenied, onTasksChange, tasks]);
@@ -582,29 +665,32 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
     }
     setInlineRbacNotice(null);
     directorRef.current = selectLivingWorldPhase(directorRef.current, 'global_rollout');
-    setLivingPhase('global_rollout');
-    onCanaryStateChange(
-      result.state,
-      result.auditAction,
-      `${canaryState.serviceName}:healthy`,
-      result.auditDetail,
-      `Circuit Breaker re-armed CLOSED_HEALTHY \u00b7 ${result.state.rolloutPct}% Canary restored.`
-    );
+    audioFoleyRef.current?.playReleaseVerifiedChord();
 
     const resetTasks = baselineTasks.map((item) => ({
       ...item,
       startOffsetDays: 0,
       dependencies: [...item.dependencies],
     }));
-    setCascadedIds([]);
-    setStatusNotice(`Restored ${org.name} baseline CPM schedule (D${deliveryImpact.baselineFinishDay}).`);
-    onTasksChange(
-      resetTasks,
-      'warroom.gantt.schedule_reset',
-      org.prefix,
-      `Reset ${org.name} War-Room Gantt schedule back to baseline DAG.`,
-      'Reset War-Room CPM Schedule'
-    );
+    startTransition(() => {
+      setLivingPhase('global_rollout');
+      onCanaryStateChange(
+        result.state,
+        result.auditAction,
+        `${canaryState.serviceName}:healthy`,
+        result.auditDetail,
+        `Circuit Breaker re-armed CLOSED_HEALTHY \u00b7 ${result.state.rolloutPct}% Canary restored.`
+      );
+      setCascadedIds([]);
+      setStatusNotice(`Restored ${org.name} baseline CPM schedule (D${deliveryImpact.baselineFinishDay}).`);
+      onTasksChange(
+        resetTasks,
+        'warroom.gantt.schedule_reset',
+        org.prefix,
+        `Reset ${org.name} War-Room Gantt schedule back to baseline DAG.`,
+        'Reset War-Room CPM Schedule'
+      );
+    });
   }, [
     authContext,
     baselineTasks,
@@ -1102,8 +1188,10 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
     const H = canvasDims.h;
     const isCompact = W < 640;
     const nativeDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    const effectiveMaxDpr = isCompact ? 2.0 : tierInfo.maxDpr;
-    const dpr = Math.min(nativeDpr, effectiveMaxDpr);
+    const effectiveMaxDpr = isCompact
+      ? Math.min(2, tierInfo.tier === 'high-gpu' ? 2.0 : 1.5)
+      : tierInfo.maxDpr;
+    const dpr = Math.min(2, nativeDpr, effectiveMaxDpr);
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1220,7 +1308,13 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
       const dirState = directorRef.current;
       if (dirState.phase !== lastSyncedPhase) {
         lastSyncedPhase = dirState.phase;
-        setLivingPhase(dirState.phase);
+        audioFoleyRef.current?.playPhaseTransition(dirState.phase);
+        startTransition(() => {
+          setLivingPhase(dirState.phase);
+        });
+      }
+      if (stepDt > 0 && !pausedRef.current && !isHostBgPaused) {
+        audioFoleyRef.current?.stepCadence(stepDt, dirState.phase, isTripped);
       }
       if (phaseProgressRef.current) {
         const pct = dirState.autoCycle
@@ -2425,8 +2519,10 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
           paceTimerId = null;
         }
         lastFrameNow = 0;
-        paintFrame(performance.now(), 0);
-        if (pausedRef.current || isHostBgPaused) {
+        if (!isDocHidden && !isHostBgPaused) {
+          paintFrame(performance.now(), 0);
+        }
+        if (pausedRef.current || isHostBgPaused || isDocHidden) {
           setFpsPillText(formatFpsTelemetry(0, 0, true));
         }
         publishMetrics(false);
@@ -2471,7 +2567,7 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
     io?.observe(canvas);
 
     const flushImmediate = (snapImmediate: boolean) => {
-      if (isDisposed) return;
+      if (isDisposed || isDocHidden) return;
       paintFrame(performance.now(), 0.016, snapImmediate);
       publishMetrics(false);
     };
@@ -2744,7 +2840,7 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
             <button
               type="button"
               data-testid="btn-stage-cutaway"
-              onClick={() => setXRayMode((v) => !v)}
+              onClick={() => startTransition(() => setXRayMode((v) => !v))}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer"
               style={{
                 backgroundColor: xRayMode ? 'var(--brand-primary)' : 'var(--bg-surface)',
@@ -2952,10 +3048,10 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
             })}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 min-w-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0 min-w-0">
             <span
               data-testid="living-phase-summary"
-              className="hidden xl:inline text-[11px] truncate max-w-[300px]"
+              className="hidden 2xl:inline text-[11px] truncate max-w-[260px]"
               style={{ color: 'var(--ink-muted)' }}
               title={getPhaseSummary(livingPhase, locale)}
             >
@@ -2963,7 +3059,7 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
             </span>
 
             <div
-              className="hidden md:block w-14 h-1.5 rounded-full overflow-hidden shrink-0"
+              className="hidden md:block w-12 h-1.5 rounded-full overflow-hidden shrink-0"
               style={{ backgroundColor: 'var(--bg-subtle)' }}
               aria-hidden="true"
             >
@@ -2984,7 +3080,7 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
               data-testid="btn-living-autocycle"
               aria-pressed={autoCycle}
               onClick={handleToggleAutoCycle}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[10.5px] font-semibold cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[10.5px] font-semibold cursor-pointer shrink-0 whitespace-nowrap"
               style={{
                 backgroundColor: autoCycle ? 'var(--brand-tint)' : 'var(--bg-subtle)',
                 color: autoCycle ? 'var(--brand-primary)' : 'var(--ink-muted)',
@@ -3005,6 +3101,48 @@ export const WarRoomLiveStage: React.FC<WarRoomLiveStageProps> = ({
                   : autoCycle
                     ? 'Auto-Cycle: ON'
                     : 'Auto-Cycle: OFF'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="btn-warroom-sound"
+              aria-pressed={soundEnabled}
+              aria-label={
+                isVi
+                  ? soundEnabled
+                    ? 'Tắt âm thanh phòng điều hành'
+                    : 'Bật âm thanh phòng điều hành'
+                  : soundEnabled
+                    ? 'Mute war-room mission control audio'
+                    : 'Enable procedural war-room mission control audio'
+              }
+              title={
+                isVi
+                  ? 'Âm thanh tổng hợp Web Audio phòng điều hành (mặc định TẮT)'
+                  : 'Procedural Web Audio war-room foley (muted by default)'
+              }
+              onClick={handleToggleSound}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[10.5px] font-semibold cursor-pointer shrink-0 whitespace-nowrap transition-colors"
+              style={{
+                backgroundColor: soundEnabled ? 'var(--emerald-bg)' : 'var(--bg-subtle)',
+                color: soundEnabled ? 'var(--emerald-fg)' : 'var(--ink-muted)',
+                border: `1px solid ${soundEnabled ? 'var(--emerald-border)' : 'var(--border-hairline)'}`,
+              }}
+            >
+              {soundEnabled ? (
+                <VolumeOnIcon className="w-3 h-3 shrink-0" />
+              ) : (
+                <VolumeOffIcon className="w-3 h-3 shrink-0" />
+              )}
+              <span>
+                {isVi
+                  ? soundEnabled
+                    ? 'Âm Thanh: BẬT'
+                    : 'Âm Thanh: TẮT'
+                  : soundEnabled
+                    ? 'Sound: ON'
+                    : 'Sound: OFF'}
               </span>
             </button>
           </div>

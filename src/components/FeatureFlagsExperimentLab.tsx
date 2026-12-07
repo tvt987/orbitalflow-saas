@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { startTransition, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import type { OrganizationProfile } from '../data/seedData';
 import {
   AB_EXPERIMENT_PRESETS,
@@ -135,9 +135,11 @@ export const FeatureFlagsExperimentLab: React.FC<FeatureFlagsExperimentLabProps>
     ]
   );
 
+  const deferredExperimentInput = useDeferredValue(experimentInput);
+
   const experimentResult = useMemo(
-    () => evaluateAbExperiment(experimentInput),
-    [experimentInput]
+    () => evaluateAbExperiment(deferredExperimentInput),
+    [deferredExperimentInput]
   );
 
   const bellCurve = useMemo(
@@ -192,8 +194,10 @@ export const FeatureFlagsExperimentLab: React.FC<FeatureFlagsExperimentLabProps>
   const handleSelectPreset = (presetId: string) => {
     const match = AB_EXPERIMENT_PRESETS.find((p) => p.id === presetId);
     if (!match) return;
-    setActivePresetId(match.id);
-    setExperimentInput({ ...match.input });
+    startTransition(() => {
+      setActivePresetId(match.id);
+      setExperimentInput({ ...match.input });
+    });
   };
 
   const handleExperimentFieldChange = (

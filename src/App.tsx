@@ -1,6 +1,14 @@
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  Suspense,
+  startTransition,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { OrgBillingState } from './components/BillingUsageView';
-import { CommandPalette } from './components/CommandPalette';
 import type { WorkbenchTabId } from './components/CoupledWorkbenchSection';
 import { AlertTriangleIcon, CheckCircleIcon, CloseIcon } from './components/Icons';
 import { Sidebar } from './components/Sidebar';
@@ -73,6 +81,13 @@ const CoupledWorkbenchSection = React.lazy(() =>
 const ProjectDocsDrawer = React.lazy(() =>
   import('./components/ProjectDocsDrawer').then((m) => ({
     default: m.ProjectDocsDrawer,
+  }))
+);
+
+// Strictly on-demand lazy Command Palette (0 bytes fetched at T=0!)
+const CommandPalette = React.lazy(() =>
+  import('./components/CommandPalette').then((m) => ({
+    default: m.CommandPalette,
   }))
 );
 
@@ -179,7 +194,15 @@ export const App: React.FC = () => {
     createUndoStack<SprintTask[]>(INITIAL_TASKS_BY_ORG[activeOrg.id] ?? [], 40);
   const activeTasks = activeTaskStack.present.state;
 
-  const auditReport = useMemo(() => verifyAuditChain(auditEntries), [auditEntries]);
+  // Wave 19H Zero-Lag INP: defer non-urgent audit chain hashing and below-the-fold workbench propagation
+  const deferredAuditEntries = useDeferredValue(auditEntries);
+  const deferredWorkbenchTasks = useDeferredValue(activeTasks);
+  const deferredBillingState = useDeferredValue(billingByOrg[activeOrg.id]);
+
+  const auditReport = useMemo(
+    () => verifyAuditChain(deferredAuditEntries),
+    [deferredAuditEntries]
+  );
 
   const activeOrgDlqPendingCount = useMemo(
     () => dlqEvents.filter((ev) => ev.orgId === activeOrg.id && ev.queueStatus === 'dlq').length,
@@ -189,18 +212,25 @@ export const App: React.FC = () => {
   // Defer workbench-deep chunk +220ms after hero paint (Rule 5 <= 4 T=0 chunks!)
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      setWorkbenchReady(true);
+      startTransition(() => {
+        setWorkbenchReady(true);
+      });
     }, 220);
     return () => window.clearTimeout(timer);
   }, []);
+
+  // Immediately broadcast background Canvas/WebAudio pause when Docs drawer opens/closes
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: docsOpen } }));
+  }, [docsOpen]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
 
   useEffect(() => {
-    saveAuditLedger(auditEntries);
-  }, [auditEntries]);
+    saveAuditLedger(deferredAuditEntries);
+  }, [deferredAuditEntries]);
 
   const showToast = useCallback((tone: 'denied' | 'info', message: string) => {
     setToast({ id: Date.now(), tone, message });
@@ -208,11 +238,13 @@ export const App: React.FC = () => {
 
   // Selecting a module keeps <WarRoomLiveStage /> persistently mounted and switches the coupled workbench tab
   const handleSelectModule = useCallback((mod: ModuleId) => {
-    setActiveModule(mod);
-    if (mod !== 'warroom') {
-      setWorkbenchReady(true);
-      setWorkbenchTab(mod);
-    }
+    startTransition(() => {
+      setActiveModule(mod);
+      if (mod !== 'warroom') {
+        setWorkbenchReady(true);
+        setWorkbenchTab(mod);
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -504,7 +536,9 @@ export const App: React.FC = () => {
       if (nextOrgId === activeOrgId) return;
       const nextOrg = ORGANIZATIONS.find((o) => o.id === nextOrgId);
       if (!nextOrg) return;
-      setActiveOrgId(nextOrgId);
+      startTransition(() => {
+        setActiveOrgId(nextOrgId);
+      });
       recordAudit({
         orgId: nextOrg.id,
         orgName: nextOrg.name,
@@ -524,7 +558,9 @@ export const App: React.FC = () => {
       if (nextRole === activeRole) return;
       const fromLabel = getRoleDisplayLabel(activeRole);
       const nextLabel = getRoleDisplayLabel(nextRole);
-      setActiveRole(nextRole);
+      startTransition(() => {
+        setActiveRole(nextRole);
+      });
       recordAudit({
         role: nextRole,
         action: 'rbac.role_switched',
@@ -880,6 +916,7 @@ export const App: React.FC = () => {
               remotePeers={activeRemotePeers}
               onLocalCursorBroadcast={handleLocalCursorBroadcast}
               isPaused={warRoomPaused}
+              docsOpen={docsOpen}
               onTogglePause={() => setWarRoomPaused((p) => !p)}
               resetSignal={warRoomResetTick}
             />
@@ -893,12 +930,14 @@ export const App: React.FC = () => {
                 locale={locale}
                 activeTab={workbenchTab}
                 onSelectTab={(tab) => {
-                  setWorkbenchTab(tab);
-                  setActiveModule(tab);
+                  startTransition(() => {
+                    setWorkbenchTab(tab);
+                    setActiveModule(tab);
+                  });
                 }}
                 org={activeOrg}
                 role={activeRole}
-                tasks={activeTasks}
+                tasks={deferredWorkbenchTasks}
                 canUndoHistory={canUndo(activeTaskStack)}
                 canRedoHistory={canRedo(activeTaskStack)}
                 undoLabel={getUndoLabel(activeTaskStack)}
@@ -922,7 +961,7 @@ export const App: React.FC = () => {
                 dlqEvents={dlqEvents}
                 onReplaySingleDlq={handleReplaySingleDlq}
                 onReplayAllDlq={handleReplayAllDlq}
-                billingState={billingByOrg[activeOrg.id]}
+                billingState={deferredBillingState}
                 onUpdateBilling={handleBillingUpdate}
                 onExportBillingAudit={(action, target, detail) =>
                   recordAudit({
@@ -937,7 +976,7 @@ export const App: React.FC = () => {
                 webhooks={webhooks}
                 onApiKeysChange={handleApiKeysChange}
                 onWebhooksChange={handleWebhooksChange}
-                auditEntries={auditEntries}
+                auditEntries={deferredAuditEntries}
                 onLogAuditAction={(action, target, detail) =>
                   recordAudit({
                     action,
@@ -1013,22 +1052,26 @@ export const App: React.FC = () => {
         </aside>
       )}
 
-      <CommandPalette
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        t={t}
-        organizations={ORGANIZATIONS}
-        onSelectOrg={handleSelectOrg}
-        onSelectRole={handleSelectRole}
-        onSelectModule={handleSelectModule}
-        onToggleTheme={() => setDarkMode((d) => !d)}
-        onToggleLocale={() => setLocale((l) => (l === 'en' ? 'vi' : 'en'))}
-        onQuickPrintInvoice={() => {
-          handleSelectModule('billing');
-          setTimeout(() => window.print(), 180);
-        }}
-        onQuickExportAudit={handleQuickExportAudit}
-      />
+      {paletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette
+            open={paletteOpen}
+            onClose={() => setPaletteOpen(false)}
+            t={t}
+            organizations={ORGANIZATIONS}
+            onSelectOrg={handleSelectOrg}
+            onSelectRole={handleSelectRole}
+            onSelectModule={handleSelectModule}
+            onToggleTheme={() => setDarkMode((d) => !d)}
+            onToggleLocale={() => setLocale((l) => (l === 'en' ? 'vi' : 'en'))}
+            onQuickPrintInvoice={() => {
+              handleSelectModule('billing');
+              setTimeout(() => window.print(), 180);
+            }}
+            onQuickExportAudit={handleQuickExportAudit}
+          />
+        </Suspense>
+      )}
 
       {docsOpen && (
         <Suspense fallback={null}>
